@@ -1,0 +1,157 @@
+package com.framemate.app.result
+
+import android.net.Uri
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
+import com.framemate.app.camera.CAMERA_ASPECT_RATIO
+
+private enum class CompareMode { SideBySide, Blend }
+
+/**
+ * 촬영 결과 화면. 사진은 이미 갤러리에 저장된 상태.
+ * 참고 사진이 있으면 "나란히 보기"와 "겹쳐 보기"로 비교할 수 있다.
+ */
+@Composable
+fun ResultScreen(
+    referenceUri: Uri?,
+    capturedUri: Uri,
+    onRetake: () -> Unit,
+) {
+    var mode by rememberSaveable { mutableStateOf(CompareMode.SideBySide) }
+    var blend by rememberSaveable { mutableFloatStateOf(0.5f) }
+
+    BackHandler(onBack = onRetake)
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black)
+            .systemBarsPadding()
+            .padding(16.dp),
+    ) {
+        Text("촬영 결과", color = Color.White, style = MaterialTheme.typography.titleLarge)
+        Text(
+            "갤러리의 Pictures/FrameMate 폴더에 저장됐어요.",
+            color = Color.LightGray,
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        Spacer(Modifier.height(12.dp))
+
+        if (referenceUri != null) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ModeButton("나란히 보기", mode == CompareMode.SideBySide) { mode = CompareMode.SideBySide }
+                ModeButton("겹쳐 보기", mode == CompareMode.Blend) { mode = CompareMode.Blend }
+            }
+            Spacer(Modifier.height(12.dp))
+        }
+
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            contentAlignment = Alignment.Center,
+        ) {
+            when {
+                referenceUri == null -> LabeledPhoto(capturedUri, "내 사진")
+
+                mode == CompareMode.SideBySide -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LabeledPhoto(referenceUri, "참고 사진", Modifier.weight(1f))
+                    LabeledPhoto(capturedUri, "내 사진", Modifier.weight(1f))
+                }
+
+                else -> Box(
+                    modifier = Modifier
+                        .aspectRatio(CAMERA_ASPECT_RATIO)
+                        .clip(RoundedCornerShape(12.dp)),
+                ) {
+                    AsyncImage(
+                        model = referenceUri,
+                        contentDescription = "참고 사진",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    AsyncImage(
+                        model = capturedUri,
+                        contentDescription = "내 사진",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .alpha(blend),
+                    )
+                }
+            }
+        }
+
+        if (referenceUri != null && mode == CompareMode.Blend) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("참고", color = Color.White)
+                Slider(
+                    value = blend,
+                    onValueChange = { blend = it },
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(horizontal = 8.dp),
+                )
+                Text("내 사진", color = Color.White)
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+        Button(onClick = onRetake, modifier = Modifier.fillMaxWidth()) {
+            Text("다시 찍기")
+        }
+    }
+}
+
+@Composable
+private fun ModeButton(label: String, selected: Boolean, onClick: () -> Unit) {
+    if (selected) Button(onClick = onClick) { Text(label) }
+    else OutlinedButton(onClick = onClick) { Text(label, color = Color.White) }
+}
+
+@Composable
+private fun LabeledPhoto(uri: Uri, label: String, modifier: Modifier = Modifier) {
+    Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        AsyncImage(
+            model = uri,
+            contentDescription = label,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(CAMERA_ASPECT_RATIO)
+                .clip(RoundedCornerShape(12.dp)),
+        )
+        Text(label, color = Color.White, modifier = Modifier.padding(top = 6.dp))
+    }
+}
