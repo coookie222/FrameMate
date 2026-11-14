@@ -10,8 +10,11 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import com.framemate.app.analysis.CompositionAnalyzer
+import com.framemate.app.analysis.DemoCompositionAnalyzer
 import com.framemate.app.camera.CameraPermissionGate
 import com.framemate.app.camera.CameraScreen
 import com.framemate.app.result.ResultScreen
@@ -29,29 +32,41 @@ class MainActivity : ComponentActivity() {
 }
 
 /**
- * 따라 찍기 흐름: 카메라(참고 사진 겹치기) → 촬영 → 결과 비교.
+ * 따라 찍기 흐름: 카메라(참고 사진 겹치기 + 실시간 구도 가이드) → 촬영 → 결과 비교.
  *
  * 전체 내비게이션은 UI 담당(정아람)이 통합할 예정이라,
- * 여기서는 상태 두 개(참고 사진, 촬영 결과)로 화면만 전환한다.
+ * 여기서는 상태 몇 개로 화면만 전환한다.
  */
 @Composable
 fun FrameMateCameraFlow() {
     var referenceUri by rememberSaveable { mutableStateOf<Uri?>(null) }
     var capturedUri by rememberSaveable { mutableStateOf<Uri?>(null) }
+    var capturedScore by rememberSaveable { mutableStateOf<Int?>(null) }
+
+    // TODO(정수영): 분석 모듈이 완성되면 DemoCompositionAnalyzer() 대신 실제 구현으로 교체
+    val analyzer: CompositionAnalyzer = remember { DemoCompositionAnalyzer() }
 
     CameraPermissionGate {
         val captured = capturedUri
         if (captured == null) {
             CameraScreen(
                 referenceUri = referenceUri,
+                analyzer = analyzer,
                 onReferenceSelected = { referenceUri = it },
-                onPhotoCaptured = { capturedUri = it },
+                onPhotoCaptured = { uri, score ->
+                    capturedUri = uri
+                    capturedScore = score
+                },
             )
         } else {
             ResultScreen(
                 referenceUri = referenceUri,
                 capturedUri = captured,
-                onRetake = { capturedUri = null },
+                score = capturedScore,
+                onRetake = {
+                    capturedUri = null
+                    capturedScore = null
+                },
             )
         }
     }

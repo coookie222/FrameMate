@@ -34,7 +34,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import androidx.compose.ui.text.font.FontWeight
 import com.framemate.app.camera.CAMERA_ASPECT_RATIO
+import com.framemate.app.camera.scoreColor
 
 private enum class CompareMode { SideBySide, Blend }
 
@@ -46,6 +48,7 @@ private enum class CompareMode { SideBySide, Blend }
 fun ResultScreen(
     referenceUri: Uri?,
     capturedUri: Uri,
+    score: Int?,
     onRetake: () -> Unit,
 ) {
     var mode by rememberSaveable { mutableStateOf(CompareMode.SideBySide) }
@@ -66,6 +69,15 @@ fun ResultScreen(
             color = Color.LightGray,
             style = MaterialTheme.typography.bodyMedium,
         )
+        if (score != null) {
+            Text(
+                text = "촬영 순간 구도 점수: ${score}점",
+                color = scoreColor(score),
+                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+        }
         Spacer(Modifier.height(12.dp))
 
         if (referenceUri != null) {

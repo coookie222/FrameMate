@@ -27,11 +27,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -47,8 +49,15 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import coil.compose.AsyncImage
+import com.framemate.app.analysis.CompositionAnalyzer
+import com.framemate.app.analysis.CompositionResult
+import com.framemate.app.analysis.loadReferenceBitmap
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.util.concurrent.Executors
 import kotlin.math.roundToInt
 
 /** 카메라 영역 비율. 촬영 사진(4:3 세로)과 같게 맞춰서 화면에 보이는 그대로 찍히게 한다. */
@@ -60,23 +69,26 @@ const val CAMERA_ASPECT_RATIO = 3f / 4f
  * - 후면 카메라 미리보기 + 촬영
  * - 갤러리에서 참고 사진 선택 (Android Photo Picker)
  * - 참고 사진 반투명 오버레이 + 투명도 조절 + 켜기/끄기
+ * - [analyzer]가 있으면 실시간 구도 분석 → 점수·코칭 표시
  *
- * @param guideOverlay 3주차에 구도 점수·코칭 팝업을 카메라 위에 그릴 자리.
- *                     카메라 영역(3:4)과 같은 크기의 Box 안에서 호출된다.
+ * @param analyzer 구도 분석 모듈. null이면 분석 없이 카메라만 동작.
+ * @param onPhotoCaptured 저장된 사진 Uri와 **셔터를 누른 순간의 구도 점수**(없으면 null).
+ * @param guideOverlay 카메라 영역(3:4) 위에 그릴 가이드. UI 담당이 교체 가능.
  */
 @Composable
 fun CameraScreen(
     referenceUri: Uri?,
+    analyzer: CompositionAnalyzer?,
     onReferenceSelected: (Uri) -> Unit,
-    onPhotoCaptured: (Uri) -> Unit,
-    guideOverlay: @Composable BoxScope.() -> Unit = {},
+    onPhotoCaptured: (uri: Uri, score: Int?) -> Unit,
+    guideOverlay: @Composable BoxScope.(result: CompositionResult?, showGrid: Boolean) -> Unit =
+        { result, showGrid -> DefaultGuideOverlay(result, showGrid, showBoxes = true) },
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
 
     val controller = remember {
         LifecycleCameraController(context).apply {
-            // 3주차: 구도 분석을 붙일 때 IMAGE_ANALYSIS도 켜고 setImageAnalysisAnalyzer() 연결
             setEnabledUseCases(CameraController.IMAGE_CAPTURE)
             cameraSelector = CameraSelector.DEFAULT_BACK_CAMERA
         }
@@ -86,8 +98,46 @@ fun CameraScreen(
         onDispose { controller.unbind() }
     }
 
+    // ── 실시간 구도 분석 연결 ──
+    var analysisResult by remember { mutableStateOf<CompositionResult?>(null) }
+    val analysisExecutor = remember { Executors.newSingleThreadExecutor() }
+    DisposableEffect(Unit) {
+        onDispose { analysisExecutor.shutdown() }
+    }
+    DisposableEffect(analyzer) {
+        if (analyzer != null) {
+            val mainExecutor = ContextCompat.getMainExecutor(context)
+            controller.setEnabledUseCases(
+                CameraController.IMAGE_CAPTURE or CameraController.IMAGE_ANALYSIS
+            )
+            controller.setImageAnalysisAnalyzer(
+                analysisExecutor,
+                FrameAnalyzer(analyzer) { result ->
+                    mainExecutor.execute { analysisResult = result }
+                },
+            )
+        }
+        onDispose {
+            controller.clearImageAnalysisAnalyzer()
+            controller.setEnabledUseCases(CameraController.IMAGE_CAPTURE)
+            analysisResult = null
+        }
+    }
+
+    // 참고 사진이 바뀌면 3:4로 잘라서 분석 모듈에 전달
+    LaunchedEffect(referenceUri, analyzer) {
+        if (analyzer == null) return@LaunchedEffect
+        val bitmap = referenceUri?.let { loadReferenceBitmap(context, it) }
+        if (referenceUri != null && bitmap == null) {
+            Toast.makeText(context, "참고 사진을 분석용으로 불러오지 못했어요.", Toast.LENGTH_SHORT).show()
+        }
+        withContext(Dispatchers.Default) { analyzer.setReference(bitmap) }
+    }
+
     var overlayAlpha by rememberSaveable { mutableFloatStateOf(0.4f) }
     var overlayVisible by rememberSaveable { mutableStateOf(true) }
+    var showGrid by rememberSaveable { mutableStateOf(true) }
+    var showGuide by rememberSaveable { mutableStateOf(true) }
     var isCapturing by remember { mutableStateOf(false) }
 
     val pickReference = rememberLauncherForActivityResult(
@@ -129,7 +179,19 @@ fun CameraScreen(
                 )
             }
 
-            guideOverlay()
+            guideOverlay(if (showGuide) analysisResult else null, showGrid)
+
+            // 오른쪽 위: 격자 / 가이드 켜기·끄기
+            Row(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(8.dp),
+            ) {
+                ToggleChip("격자", showGrid) { showGrid = !showGrid }
+                if (analyzer != null) {
+                    ToggleChip("가이드", showGuide) { showGuide = !showGuide }
+                }
+            }
         }
 
         // ── 하단 조작부 ──
@@ -178,12 +240,13 @@ fun CameraScreen(
                     enabled = !isCapturing,
                     onClick = {
                         isCapturing = true
+                        val scoreAtShutter = analysisResult?.score
                         takePhoto(
                             context = context,
                             controller = controller,
                             onSuccess = { uri ->
                                 isCapturing = false
-                                onPhotoCaptured(uri)
+                                onPhotoCaptured(uri, scoreAtShutter)
                             },
                             onFailure = { e ->
                                 isCapturing = false
@@ -210,6 +273,20 @@ fun CameraScreen(
             }
         }
     }
+}
+
+@Composable
+private fun ToggleChip(label: String, on: Boolean, onClick: () -> Unit) {
+    Text(
+        text = label,
+        color = if (on) Color.Black else Color.White,
+        modifier = Modifier
+            .padding(start = 6.dp)
+            .clip(RoundedCornerShape(50))
+            .background(if (on) Color.White else Color.Black.copy(alpha = 0.5f))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+    )
 }
 
 @Composable
