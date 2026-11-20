@@ -71,8 +71,8 @@ const val CAMERA_ASPECT_RATIO = 3f / 4f
 /** 자동 촬영 기준 점수 */
 const val AUTO_CAPTURE_SCORE = 85
 
-/** 자동 촬영 카운트다운 한 칸 시간 (3 → 2 → 1, 총 약 1.2초) */
-private const val AUTO_CAPTURE_STEP_MS = 400L
+/** 자동 촬영 카운트다운 한 칸 시간 (2 → 1, 총 약 0.6초) */
+private const val AUTO_CAPTURE_STEP_MS = 300L
 
 /**
  * 따라 찍기 카메라 화면.
@@ -147,7 +147,7 @@ fun CameraScreen(
         withContext(Dispatchers.Default) { analyzer.setReference(bitmap) }
     }
 
-    var overlayAlpha by rememberSaveable { mutableFloatStateOf(0.4f) }
+    var overlayAlpha by rememberSaveable { mutableFloatStateOf(0.6f) }
     var overlayVisible by rememberSaveable { mutableStateOf(true) }
     var showGrid by rememberSaveable { mutableStateOf(true) }
     var showGuide by rememberSaveable { mutableStateOf(true) }
@@ -199,7 +199,7 @@ fun CameraScreen(
             return@LaunchedEffect
         }
         // 점수가 중간에 떨어지면 readyForAuto가 false가 되어 이 카운트다운은 자동 취소됨
-        for (n in 3 downTo 1) {
+        for (n in 2 downTo 1) {
             countdown = n
             delay(AUTO_CAPTURE_STEP_MS)
         }
@@ -310,7 +310,7 @@ fun CameraScreen(
                     Slider(
                         value = overlayAlpha,
                         onValueChange = { overlayAlpha = it },
-                        valueRange = 0.1f..0.9f,
+                        valueRange = 0.2f..0.9f,
                         enabled = overlayVisible,
                         modifier = Modifier.weight(1f),
                     )
