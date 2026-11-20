@@ -147,7 +147,7 @@ fun CameraScreen(
         withContext(Dispatchers.Default) { analyzer.setReference(bitmap) }
     }
 
-    var overlayAlpha by rememberSaveable { mutableFloatStateOf(0.6f) }
+    var overlayAlpha by rememberSaveable { mutableFloatStateOf(0.5f) }
     var overlayVisible by rememberSaveable { mutableStateOf(true) }
     var showGrid by rememberSaveable { mutableStateOf(true) }
     var showGuide by rememberSaveable { mutableStateOf(true) }
