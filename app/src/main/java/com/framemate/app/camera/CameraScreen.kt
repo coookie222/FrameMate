@@ -73,6 +73,15 @@ import kotlin.math.roundToInt
 /** 카메라 영역 비율. 촬영 사진(4:3 세로)과 같게 맞춰서 화면에 보이는 그대로 찍히게 한다. */
 const val CAMERA_ASPECT_RATIO = 3f / 4f
 
+/** 참고 사진 겹치기 방식. 버튼을 누를 때마다 윤곽선 → 흑백 → 원본 순서로 바뀐다. */
+enum class OverlayStyle(val label: String) {
+    OUTLINE("윤곽선"),
+    GRAYSCALE("흑백"),
+    ORIGINAL("원본");
+
+    fun next(): OverlayStyle = entries[(ordinal + 1) % entries.size]
+}
+
 /** 참고 사진 흑백 필터 */
 private val GrayscaleFilter = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
 
@@ -157,8 +166,8 @@ fun CameraScreen(
 
     var overlayAlpha by rememberSaveable { mutableFloatStateOf(0.5f) }
     var overlayVisible by rememberSaveable { mutableStateOf(true) }
-    // 겹치기 방식: true = 윤곽선(기본), false = 흑백 사진
-    var outlineMode by rememberSaveable { mutableStateOf(true) }
+    // 겹치기 방식: 윤곽선(기본) → 흑백 → 원본 순서로 바뀜
+    var overlayStyle by rememberSaveable { mutableStateOf(OverlayStyle.OUTLINE) }
     var outlineBitmap by remember { mutableStateOf<Bitmap?>(null) }
     LaunchedEffect(referenceUri) {
         outlineBitmap = null
@@ -250,7 +259,7 @@ fun CameraScreen(
 
             if (referenceUri != null && overlayVisible) {
                 val outline = outlineBitmap
-                if (outlineMode && outline != null) {
+                if (overlayStyle == OverlayStyle.OUTLINE && outline != null) {
                     // 윤곽선 모드: 흰 선만 겹쳐서 실제 카메라 화면이 또렷하게 보임
                     Image(
                         bitmap = outline.asImageBitmap(),
@@ -260,13 +269,13 @@ fun CameraScreen(
                             .fillMaxSize()
                             .alpha(overlayAlpha),
                     )
-                } else if (!outlineMode) {
-                    // 사진 모드: 흑백으로 겹쳐서 색이 섞여 탁해지지 않게
+                } else if (overlayStyle != OverlayStyle.OUTLINE) {
+                    // 흑백: 색이 섞여 탁해지지 않게 / 원본: 사진 그대로
                     AsyncImage(
                         model = referenceUri,
                         contentDescription = "참고 사진",
                         contentScale = ContentScale.Crop,
-                        colorFilter = GrayscaleFilter,
+                        colorFilter = if (overlayStyle == OverlayStyle.GRAYSCALE) GrayscaleFilter else null,
                         modifier = Modifier
                             .fillMaxSize()
                             .alpha(overlayAlpha),
@@ -292,8 +301,8 @@ fun CameraScreen(
                     }
                 }
                 if (referenceUri != null) {
-                    ToggleChip(if (outlineMode) "윤곽선" else "흑백 사진", on = true) {
-                        outlineMode = !outlineMode
+                    ToggleChip(overlayStyle.label, on = true) {
+                        overlayStyle = overlayStyle.next()
                     }
                     ToggleChip("참고 해제 ✕", on = false) {
                         scope.launch {
