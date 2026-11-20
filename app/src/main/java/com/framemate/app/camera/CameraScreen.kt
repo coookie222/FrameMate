@@ -45,7 +45,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import android.graphics.Bitmap
+import androidx.compose.foundation.Image
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -67,6 +72,9 @@ import kotlin.math.roundToInt
 
 /** 카메라 영역 비율. 촬영 사진(4:3 세로)과 같게 맞춰서 화면에 보이는 그대로 찍히게 한다. */
 const val CAMERA_ASPECT_RATIO = 3f / 4f
+
+/** 참고 사진 흑백 필터 */
+private val GrayscaleFilter = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
 
 /** 자동 촬영 기준 점수 */
 const val AUTO_CAPTURE_SCORE = 85
@@ -149,6 +157,15 @@ fun CameraScreen(
 
     var overlayAlpha by rememberSaveable { mutableFloatStateOf(0.5f) }
     var overlayVisible by rememberSaveable { mutableStateOf(true) }
+    // 겹치기 방식: true = 윤곽선(기본), false = 흑백 사진
+    var outlineMode by rememberSaveable { mutableStateOf(true) }
+    var outlineBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(referenceUri) {
+        outlineBitmap = null
+        val uri = referenceUri ?: return@LaunchedEffect
+        val bitmap = loadReferenceBitmap(context, uri) ?: return@LaunchedEffect
+        outlineBitmap = makeReferenceOutline(bitmap)
+    }
     var showGrid by rememberSaveable { mutableStateOf(true) }
     var showGuide by rememberSaveable { mutableStateOf(true) }
     var isCapturing by remember { mutableStateOf(false) }
@@ -232,14 +249,29 @@ fun CameraScreen(
             )
 
             if (referenceUri != null && overlayVisible) {
-                AsyncImage(
-                    model = referenceUri,
-                    contentDescription = "참고 사진",
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .alpha(overlayAlpha),
-                )
+                val outline = outlineBitmap
+                if (outlineMode && outline != null) {
+                    // 윤곽선 모드: 흰 선만 겹쳐서 실제 카메라 화면이 또렷하게 보임
+                    Image(
+                        bitmap = outline.asImageBitmap(),
+                        contentDescription = "참고 사진 윤곽선",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .alpha(overlayAlpha),
+                    )
+                } else if (!outlineMode) {
+                    // 사진 모드: 흑백으로 겹쳐서 색이 섞여 탁해지지 않게
+                    AsyncImage(
+                        model = referenceUri,
+                        contentDescription = "참고 사진",
+                        contentScale = ContentScale.Crop,
+                        colorFilter = GrayscaleFilter,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .alpha(overlayAlpha),
+                    )
+                }
             }
 
             guideOverlay(if (showGuide) analysisResult else null, showGrid)
@@ -260,6 +292,9 @@ fun CameraScreen(
                     }
                 }
                 if (referenceUri != null) {
+                    ToggleChip(if (outlineMode) "윤곽선" else "흑백 사진", on = true) {
+                        outlineMode = !outlineMode
+                    }
                     ToggleChip("참고 해제 ✕", on = false) {
                         scope.launch {
                             ReferenceStore.clear(context)
