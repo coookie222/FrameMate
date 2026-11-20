@@ -73,11 +73,11 @@ import kotlin.math.roundToInt
 /** 카메라 영역 비율. 촬영 사진(4:3 세로)과 같게 맞춰서 화면에 보이는 그대로 찍히게 한다. */
 const val CAMERA_ASPECT_RATIO = 3f / 4f
 
-/** 참고 사진 겹치기 방식. 버튼을 누를 때마다 윤곽선 → 흑백 → 원본 순서로 바뀐다. */
+/** 참고 사진 겹치기 방식. 버튼을 누를 때마다 원본 → 윤곽선 → 흑백 순서로 바뀐다. */
 enum class OverlayStyle(val label: String) {
+    ORIGINAL("원본"),
     OUTLINE("윤곽선"),
-    GRAYSCALE("흑백"),
-    ORIGINAL("원본");
+    GRAYSCALE("흑백");
 
     fun next(): OverlayStyle = entries[(ordinal + 1) % entries.size]
 }
@@ -166,8 +166,8 @@ fun CameraScreen(
 
     var overlayAlpha by rememberSaveable { mutableFloatStateOf(0.5f) }
     var overlayVisible by rememberSaveable { mutableStateOf(true) }
-    // 겹치기 방식: 윤곽선(기본) → 흑백 → 원본 순서로 바뀜
-    var overlayStyle by rememberSaveable { mutableStateOf(OverlayStyle.OUTLINE) }
+    // 겹치기 방식: 원본(기본) → 윤곽선 → 흑백 순서로 바뀜
+    var overlayStyle by rememberSaveable { mutableStateOf(OverlayStyle.ORIGINAL) }
     var outlineBitmap by remember { mutableStateOf<Bitmap?>(null) }
     LaunchedEffect(referenceUri) {
         outlineBitmap = null
