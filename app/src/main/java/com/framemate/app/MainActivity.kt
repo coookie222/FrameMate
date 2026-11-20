@@ -16,7 +16,9 @@ import androidx.compose.runtime.setValue
 import com.framemate.app.analysis.CompositionAnalyzer
 import com.framemate.app.analysis.DemoCompositionAnalyzer
 import com.framemate.app.camera.CameraPermissionGate
+import androidx.compose.ui.platform.LocalContext
 import com.framemate.app.camera.CameraScreen
+import com.framemate.app.camera.ReferenceStore
 import com.framemate.app.result.ResultScreen
 
 class MainActivity : ComponentActivity() {
@@ -39,7 +41,9 @@ class MainActivity : ComponentActivity() {
  */
 @Composable
 fun FrameMateCameraFlow() {
-    var referenceUri by rememberSaveable { mutableStateOf<Uri?>(null) }
+    val context = LocalContext.current
+    // 앱을 다시 켜면 마지막 참고 사진을 이어서 사용
+    var referenceUri by rememberSaveable { mutableStateOf(ReferenceStore.current(context)) }
     var capturedUri by rememberSaveable { mutableStateOf<Uri?>(null) }
     var capturedScore by rememberSaveable { mutableStateOf<Int?>(null) }
 

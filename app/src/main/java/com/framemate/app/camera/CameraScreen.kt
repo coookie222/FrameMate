@@ -38,6 +38,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -47,7 +48,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -56,12 +59,20 @@ import com.framemate.app.analysis.CompositionAnalyzer
 import com.framemate.app.analysis.CompositionResult
 import com.framemate.app.analysis.loadReferenceBitmap
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.concurrent.Executors
 import kotlin.math.roundToInt
 
 /** 카메라 영역 비율. 촬영 사진(4:3 세로)과 같게 맞춰서 화면에 보이는 그대로 찍히게 한다. */
 const val CAMERA_ASPECT_RATIO = 3f / 4f
+
+/** 자동 촬영 기준 점수 */
+const val AUTO_CAPTURE_SCORE = 85
+
+/** 자동 촬영 카운트다운 한 칸 시간 (3 → 2 → 1, 총 약 1.2초) */
+private const val AUTO_CAPTURE_STEP_MS = 400L
 
 /**
  * 따라 찍기 카메라 화면.
@@ -70,7 +81,9 @@ const val CAMERA_ASPECT_RATIO = 3f / 4f
  * - 갤러리에서 참고 사진 선택 (Android Photo Picker)
  * - 참고 사진 반투명 오버레이 + 투명도 조절 + 켜기/끄기
  * - [analyzer]가 있으면 실시간 구도 분석 → 점수·코칭 표시
+ * - 자동 촬영: 점수가 [AUTO_CAPTURE_SCORE] 이상으로 유지되면 카운트다운 후 촬영
  *
+ * @param onReferenceSelected 새 참고 사진(앱 폴더 복사본) Uri. 해제하면 null.
  * @param analyzer 구도 분석 모듈. null이면 분석 없이 카메라만 동작.
  * @param onPhotoCaptured 저장된 사진 Uri와 **셔터를 누른 순간의 구도 점수**(없으면 null).
  * @param guideOverlay 카메라 영역(3:4) 위에 그릴 가이드. UI 담당이 교체 가능.
@@ -79,7 +92,7 @@ const val CAMERA_ASPECT_RATIO = 3f / 4f
 fun CameraScreen(
     referenceUri: Uri?,
     analyzer: CompositionAnalyzer?,
-    onReferenceSelected: (Uri) -> Unit,
+    onReferenceSelected: (Uri?) -> Unit,
     onPhotoCaptured: (uri: Uri, score: Int?) -> Unit,
     guideOverlay: @Composable BoxScope.(result: CompositionResult?, showGrid: Boolean) -> Unit =
         { result, showGrid -> DefaultGuideOverlay(result, showGrid, showBoxes = true) },
@@ -140,9 +153,59 @@ fun CameraScreen(
     var showGuide by rememberSaveable { mutableStateOf(true) }
     var isCapturing by remember { mutableStateOf(false) }
 
+    val scope = rememberCoroutineScope()
     val pickReference = rememberLauncherForActivityResult(
         ActivityResultContracts.PickVisualMedia()
-    ) { uri -> if (uri != null) onReferenceSelected(uri) }
+    ) { picked ->
+        if (picked == null) return@rememberLauncherForActivityResult
+        // 앱을 다시 켜도 쓸 수 있게 앱 폴더에 복사본을 만들어서 사용
+        scope.launch {
+            val local = ReferenceStore.import(context, picked)
+            if (local != null) {
+                onReferenceSelected(local)
+            } else {
+                Toast.makeText(context, "참고 사진을 불러오지 못했어요.", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    // ── 촬영 (셔터 버튼 / 자동 촬영 공용) ──
+    fun capture() {
+        if (isCapturing) return
+        isCapturing = true
+        val scoreAtShutter = analysisResult?.score
+        takePhoto(
+            context = context,
+            controller = controller,
+            onSuccess = { uri ->
+                isCapturing = false
+                onPhotoCaptured(uri, scoreAtShutter)
+            },
+            onFailure = { e ->
+                isCapturing = false
+                Toast.makeText(context, "촬영에 실패했어요: ${e.message}", Toast.LENGTH_SHORT).show()
+            },
+        )
+    }
+
+    // ── 자동 촬영: 점수가 기준 이상으로 잠깐 유지되면 카운트다운 후 촬영 ──
+    var autoCapture by rememberSaveable { mutableStateOf(false) }
+    var countdown by remember { mutableStateOf<Int?>(null) }
+    val readyForAuto = autoCapture && !isCapturing &&
+        (analysisResult?.score ?: 0) >= AUTO_CAPTURE_SCORE
+    LaunchedEffect(readyForAuto) {
+        if (!readyForAuto) {
+            countdown = null
+            return@LaunchedEffect
+        }
+        // 점수가 중간에 떨어지면 readyForAuto가 false가 되어 이 카운트다운은 자동 취소됨
+        for (n in 3 downTo 1) {
+            countdown = n
+            delay(AUTO_CAPTURE_STEP_MS)
+        }
+        countdown = null
+        capture()
+    }
 
     Column(
         modifier = Modifier
@@ -181,17 +244,52 @@ fun CameraScreen(
 
             guideOverlay(if (showGuide) analysisResult else null, showGrid)
 
-            // 오른쪽 위: 격자 / 가이드 켜기·끄기
-            Row(
+            // 오른쪽 위: 격자 / 가이드 / 자동 촬영 켜기·끄기, 참고 사진 해제
+            Column(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .padding(8.dp),
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                ToggleChip("격자", showGrid) { showGrid = !showGrid }
-                if (analyzer != null) {
-                    ToggleChip("가이드", showGuide) { showGuide = !showGuide }
+                Row {
+                    ToggleChip("격자", showGrid) { showGrid = !showGrid }
+                    if (analyzer != null) {
+                        ToggleChip("가이드", showGuide) { showGuide = !showGuide }
+                        ToggleChip("자동", autoCapture) { autoCapture = !autoCapture }
+                    }
+                }
+                if (referenceUri != null) {
+                    ToggleChip("참고 해제 ✕", on = false) {
+                        scope.launch {
+                            ReferenceStore.clear(context)
+                            onReferenceSelected(null)
+                        }
+                    }
                 }
             }
+
+            // 자동 촬영 카운트다운
+            countdown?.let { n ->
+                Text(
+                    text = n.toString(),
+                    color = Color.White,
+                    fontSize = 96.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.align(Alignment.Center),
+                )
+            }
+        }
+
+        if (autoCapture && analyzer != null) {
+            Text(
+                text = "자동 촬영 켜짐 · 구도 ${AUTO_CAPTURE_SCORE}점 이상이면 자동으로 찍어요",
+                color = Color.LightGray,
+                fontSize = 13.sp,
+                modifier = Modifier
+                    .align(Alignment.CenterHorizontally)
+                    .padding(top = 8.dp),
+            )
         }
 
         // ── 하단 조작부 ──
@@ -238,26 +336,7 @@ fun CameraScreen(
 
                 ShutterButton(
                     enabled = !isCapturing,
-                    onClick = {
-                        isCapturing = true
-                        val scoreAtShutter = analysisResult?.score
-                        takePhoto(
-                            context = context,
-                            controller = controller,
-                            onSuccess = { uri ->
-                                isCapturing = false
-                                onPhotoCaptured(uri, scoreAtShutter)
-                            },
-                            onFailure = { e ->
-                                isCapturing = false
-                                Toast.makeText(
-                                    context,
-                                    "촬영에 실패했어요: ${e.message}",
-                                    Toast.LENGTH_SHORT,
-                                ).show()
-                            },
-                        )
-                    },
+                    onClick = { capture() },
                 )
 
                 TextButton(
