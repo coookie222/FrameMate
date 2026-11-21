@@ -1,4 +1,4 @@
-# FrameMate — 카메라 & 참고 사진 (담당: 이지현)
+# FrameMate — 카메라·참고 사진·인물 구도 분석
 
 1~2주 차 범위: CameraX 촬영, 참고 사진 불러오기, 반투명 오버레이·투명도 조절, 촬영 결과 저장·비교.
 
@@ -32,6 +32,9 @@ app/src/main/java/com/framemate/app/
 ```
 analysis/
 ├── CompositionAnalyzer.kt     # 카메라 ↔ 분석 모듈 약속 (인터페이스 + 결과 데이터)
+├── MlKitCompositionAnalyzer.kt # ML Kit 인식·비동기 처리·결과 생성
+├── CompositionScorer.kt       # 정규화 인물 정보·점수·코칭·좌표 안정화
+├── PersonGeometry.kt          # 관절 외곽과 카메라 좌표 보정
 ├── ReferenceImageLoader.kt    # 참고 사진 → 3:4로 자른 분석용 Bitmap
 └── DemoCompositionAnalyzer.kt # 화면 테스트용 가짜 분석기 (실제 인식 X)
 camera/
@@ -40,14 +43,14 @@ camera/
 ```
 - 카메라 화면 오른쪽 위 **격자 / 가이드** 버튼으로 켜고 끄기
 - 셔터 누른 순간의 점수가 결과 화면에 표시됨
-- 지금은 **데모 분석기**라 점수·문구가 일정 시간마다 바뀌기만 함
+- 기본 분석기는 **ML Kit Pose Detection**을 사용하는 `MlKitCompositionAnalyzer`입니다. 데모 분석기는 화면 개발용으로만 남겨 두었습니다.
 
 ### 팀원별로 할 일
-- **정수영 (분석):** `CompositionAnalyzer`를 구현하고,
-  `MainActivity`의 `DemoCompositionAnalyzer()`를 내 클래스로 바꾸면 끝.
-  - `analyze()`에서 **image.close()** 와 **onResult 한 번 호출**은 꼭 지키기
-  - 좌표는 카메라 영역(세로 3:4) 기준 **0~1 정규화**. 참고 사진은 이미 3:4로 잘려서 들어옴
-  - ML Kit: `InputImage.fromMediaImage(image.image!!, image.imageInfo.rotationDegrees)`
+- **정수영 (분석):** `MlKitCompositionAnalyzer`가 기존 인터페이스를 구현하며 `MainActivity`에 연결되어 있습니다.
+  - 결과의 `subject`, `target`은 중심·크기·여백을 계산할 수 있는 정규화 `PersonFrame`입니다.
+  - `subjectBox`, `targetBox`, `score`, `tips`는 기존 가이드 UI와 호환됩니다.
+  - `setViewport`와 CameraX의 sensor→view 변환으로 회전·미리보기 크롭을 보정합니다.
+  - 프레임은 분석 완료 후 해제하고, 참고 사진·목표 변경 전의 오래된 결과는 표시하지 않습니다.
 - **정아람 (UI):** 코칭 카드 디자인을 바꾸려면
   `CameraScreen(guideOverlay = { result, showGrid -> 내 컴포저블(result) })`로 교체.
   `CompositionResult`의 `score`, `tips`, `personDetected`를 쓰면 됨
@@ -57,3 +60,32 @@ camera/
 ## 알아둘 점
 - Photo Picker로 고른 Uri는 앱 실행 중에만 접근 권한이 유지됨.
   나중에 참고 사진을 저장해두고 다시 쓰려면 앱 내부 저장소로 복사하거나 Firebase Storage에 업로드 필요
+
+## 인물 분석 (정수영, 1~3주 차)
+
+- 지원 범위: 후면 카메라, 한 명의 인물. 얼굴의 신원을 식별하는 기능은 없습니다.
+- 참고 사진은 SINGLE_IMAGE_MODE, 카메라는 STREAM_MODE로 분석합니다.
+- 신뢰도 0.65 이상 관절 중 어깨·골반 네 점과 총 8개 이상이 화면에 있어야 유효합니다.
+  박스는 보이는 관절의 외곽이며 머리카락·옷까지 포함하는 정확한 실루엣은 아닙니다.
+- 참고 비교 점수: `round(100 × (1 − (0.65 × 위치오차 + 0.35 × 크기오차)))`.
+  위치오차는 중심 거리 / √2, 크기오차는 가로·세로 상대 오차의 평균입니다.
+  점수는 0~100으로 제한하며, 인식 실패·참고 사진 미준비 시 점수를 내지 않습니다.
+- 학습 목표: 인물 중심, 풍경+인물, 삼분할. 중심·삼분할은 위치만 평가하고,
+  풍경+인물은 중심 (0.5, 0.62), 너비 0.18, 높이 0.36의 기본 규칙을 사용합니다.
+- 코칭은 위치 → 크기 순서입니다. 좌우·상하 안내는 화면 속 **인물의 이동 방향**입니다.
+- 150ms 최소 분석 간격, 640×480 기본 요청 해상도, KEEP_ONLY_LATEST,
+  동시 추론 제한, 좌표 EMA(새 좌표 35%)로 실시간 부하와 흔들림을 줄입니다.
+  실제 분석 해상도·속도는 기기에 따라 달라집니다.
+
+### 검증
+
+Android SDK와 JDK를 설정한 뒤 저장소 루트에서 실행합니다.
+
+```sh
+bash gradlew testDebugUnitTest assembleDebug lintDebug
+```
+
+단위 테스트는 점수·코칭, 회전·크롭 좌표, 참고 사진 교체 순서, 인식 실패,
+프레임 해제와 종료 이후 콜백을 확인합니다. 테스트의 인식 결과는 가짜 관절 데이터입니다.
+실제 기기에서 세로/가로 회전, 인물 가림·이탈·재등장, 빠른 사진 교체,
+장시간 촬영의 지연·발열을 확인하고 임계값을 조정해야 합니다.

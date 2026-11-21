@@ -2,6 +2,7 @@ package com.framemate.app.analysis
 
 import android.graphics.Bitmap
 import android.graphics.RectF
+import android.graphics.Matrix
 import androidx.camera.core.ImageProxy
 
 /**
@@ -14,16 +15,23 @@ import androidx.camera.core.ImageProxy
  * 모든 좌표는 **카메라 영역(세로 3:4)을 0~1로 정규화한 값**으로 통일한다.
  * - 왼쪽 위 = (0, 0), 오른쪽 아래 = (1, 1)
  * - 참고 사진은 [setReference]에 넘어올 때 이미 화면과 똑같이 3:4로 가운데 잘려 있음
- * - 카메라 프레임은 센서 기준(가로 4:3)이라 `image.imageInfo.rotationDegrees`만큼
- *   회전하면 세로 3:4가 됨. ML Kit `InputImage.fromMediaImage(image, rotation)`을 쓰면
- *   결과 좌표가 회전된 기준으로 나오므로, 회전 후 너비·높이로 나눠 정규화하면 된다.
+ * - 실시간 ML Kit 좌표에는 프레임 회전뿐 아니라 센서→화면 변환을 적용한다.
+ *   FrameAnalyzer가 updateViewTransform을 전달하고 CameraScreen이 화면 크기를 전달한다.
+ *   프레임 전체를 단순히 너비·높이로 나누면 PreviewView의 크롭과 어긋날 수 있다.
  */
-interface CompositionAnalyzer {
+interface CompositionAnalyzer : AutoCloseable {
+    /** 기본 구현으로 기존 데모/다른 팀 분석기와 호환한다. */
+    fun setGoal(goal: ShootingGoal) {}
+    fun setViewport(width: Int, height: Int) {}
+    fun updateViewTransform(sensorToView: Matrix?) {}
+    fun isCurrent(result: CompositionResult): Boolean = true
+    override fun close() {}
+
 
     /**
-     * 참고 사진이 바뀔 때 호출된다 (메인 스레드 아님).
+     * 참고 사진이 바뀔 때 호출된다 (메인/백그라운드 스레드 모두 가능).
      * [analyze]와 다른 스레드에서 동시에 불릴 수 있으니, 참고 사진 분석 결과는
-     * `@Volatile` 변수 등에 저장할 것.
+     * 적절히 동기화하고 오래된 사진의 비동기 결과는 무시할 것.
      * @param bitmap 3:4로 가운데 잘린 참고 사진. 참고 사진이 없으면 null (학습 모드 등).
      */
     fun setReference(bitmap: Bitmap?)
@@ -43,7 +51,7 @@ interface CompositionAnalyzer {
 data class CompositionResult(
     /** 화면에 인물이 잡혔는지 */
     val personDetected: Boolean,
-    /** 구도 일치도 0~100. 참고 사진이 없거나 계산할 수 없으면 null */
+    /** 구도 일치도 0~100. 목표의 기준이 없거나 계산할 수 없으면 null */
     val score: Int? = null,
     /** 코칭 문구들. 중요한 것부터 정렬 (화면에는 첫 번째만 크게 표시) */
     val tips: List<CoachingTip> = emptyList(),
@@ -51,6 +59,11 @@ data class CompositionResult(
     val subjectBox: RectF? = null,
     /** 참고 사진의 인물 영역 (0~1 정규화). 목표 위치 표시용. 없으면 null */
     val targetBox: RectF? = null,
+    /** 분석 설정이 바뀐 후 큐에 남은 이전 결과를 걸러내는 버전. */
+    val revision: Long = 0,
+    /** 분석에 사용한 정규화된 인물 중심·크기·여백. */
+    val subject: PersonFrame? = null,
+    val target: PersonFrame? = null,
 ) {
     companion object {
         val NONE = CompositionResult(personDetected = false)
@@ -62,7 +75,7 @@ data class CoachingTip(
     val direction: Direction = Direction.NONE,
 )
 
-/** 사용자가 움직여야 할 방향. 화면에 화살표로 표시된다. */
+/** LEFT/RIGHT/UP/DOWN은 화면 안에서 인물이 이동할 방향. 거리 안내는 촬영자 기준. */
 enum class Direction(val arrow: String) {
     LEFT("←"),
     RIGHT("→"),
