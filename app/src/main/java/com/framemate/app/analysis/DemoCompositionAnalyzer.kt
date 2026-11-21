@@ -10,7 +10,7 @@ import kotlin.math.sin
 /**
  * **화면 테스트용 가짜 분석기.** 실제로 인물을 인식하지 않는다.
  *
- * 정수영 님의 분석 모듈이 완성되기 전까지 점수 배지·코칭 카드·인물 박스가
+ * 실제 분석 모듈이 완성되기 전까지 점수 배지·코칭 카드·인물 박스가
  * 제대로 표시되는지 확인하는 용도. 완성되면 MainActivity에서 교체하면 된다.
  */
 class DemoCompositionAnalyzer : CompositionAnalyzer {

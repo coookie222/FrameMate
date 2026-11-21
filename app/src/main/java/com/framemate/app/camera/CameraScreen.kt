@@ -6,10 +6,13 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
+import androidx.camera.core.ImageAnalysis
 import androidx.camera.view.CameraController
 import androidx.camera.view.LifecycleCameraController
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -52,6 +55,7 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -62,6 +66,10 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import coil.compose.AsyncImage
 import com.framemate.app.analysis.CompositionAnalyzer
 import com.framemate.app.analysis.CompositionResult
+import com.framemate.app.analysis.ShootingGoal
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.ensureActive
+import kotlin.coroutines.coroutineContext
 import com.framemate.app.analysis.loadReferenceBitmap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -70,7 +78,7 @@ import kotlinx.coroutines.withContext
 import java.util.concurrent.Executors
 import kotlin.math.roundToInt
 
-/** 카메라 영역 비율. 촬영 사진(4:3 세로)과 같게 맞춰서 화면에 보이는 그대로 찍히게 한다. */
+/** 화면과 참고 사진 오버레이의 비율. 분석 좌표는 실제 PreviewView 변환으로 보정한다. */
 const val CAMERA_ASPECT_RATIO = 3f / 4f
 
 /** 참고 사진 겹치기 방식. 버튼을 누를 때마다 원본 → 윤곽선 → 흑백 순서로 바뀐다. */
@@ -135,19 +143,24 @@ fun CameraScreen(
         onDispose { analysisExecutor.shutdown() }
     }
     DisposableEffect(analyzer) {
+        val active = AtomicBoolean(true)
+        var frameAnalyzer: FrameAnalyzer? = null
         if (analyzer != null) {
             val mainExecutor = ContextCompat.getMainExecutor(context)
             controller.setEnabledUseCases(
                 CameraController.IMAGE_CAPTURE or CameraController.IMAGE_ANALYSIS
             )
-            controller.setImageAnalysisAnalyzer(
-                analysisExecutor,
-                FrameAnalyzer(analyzer) { result ->
-                    mainExecutor.execute { analysisResult = result }
-                },
-            )
+            controller.setImageAnalysisBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+            frameAnalyzer = FrameAnalyzer(analyzer) { result ->
+                mainExecutor.execute {
+                    if (active.get() && analyzer.isCurrent(result)) analysisResult = result
+                }
+            }
+            controller.setImageAnalysisAnalyzer(analysisExecutor, frameAnalyzer)
         }
         onDispose {
+            active.set(false)
+            frameAnalyzer?.close()
             controller.clearImageAnalysisAnalyzer()
             controller.setEnabledUseCases(CameraController.IMAGE_CAPTURE)
             analysisResult = null
@@ -157,11 +170,22 @@ fun CameraScreen(
     // 참고 사진이 바뀌면 3:4로 잘라서 분석 모듈에 전달
     LaunchedEffect(referenceUri, analyzer) {
         if (analyzer == null) return@LaunchedEffect
+        analysisResult = null
+        analyzer.setReference(null) // Invalidate the previous photo before decoding the next one.
         val bitmap = referenceUri?.let { loadReferenceBitmap(context, it) }
         if (referenceUri != null && bitmap == null) {
             Toast.makeText(context, "참고 사진을 분석용으로 불러오지 못했어요.", Toast.LENGTH_SHORT).show()
         }
-        withContext(Dispatchers.Default) { analyzer.setReference(bitmap) }
+        withContext(Dispatchers.Default) {
+            coroutineContext.ensureActive()
+            analyzer.setReference(bitmap)
+        }
+    }
+
+    var goal by rememberSaveable { mutableStateOf(ShootingGoal.REFERENCE) }
+    LaunchedEffect(analyzer, goal) {
+        analyzer?.setGoal(goal)
+        analysisResult = null
     }
 
     var overlayAlpha by rememberSaveable { mutableFloatStateOf(0.5f) }
@@ -188,6 +212,9 @@ fun CameraScreen(
         scope.launch {
             val local = ReferenceStore.import(context, picked)
             if (local != null) {
+                // 이전 참고 사진의 분석 결과가 남지 않게 초기화 (분석 모듈 PR #2)
+                analyzer?.setReference(null)
+                analysisResult = null
                 onReferenceSelected(local)
             } else {
                 Toast.makeText(context, "참고 사진을 불러오지 못했어요.", Toast.LENGTH_SHORT).show()
@@ -245,7 +272,8 @@ fun CameraScreen(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .aspectRatio(CAMERA_ASPECT_RATIO),
+                .aspectRatio(CAMERA_ASPECT_RATIO)
+                .onSizeChanged { analyzer?.setViewport(it.width, it.height) },
         ) {
             AndroidView(
                 factory = { ctx ->
@@ -307,6 +335,8 @@ fun CameraScreen(
                     ToggleChip("참고 해제 ✕", on = false) {
                         scope.launch {
                             ReferenceStore.clear(context)
+                            analyzer?.setReference(null)
+                            analysisResult = null
                             onReferenceSelected(null)
                         }
                     }
@@ -344,6 +374,17 @@ fun CameraScreen(
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.Center,
         ) {
+            if (analyzer != null) {
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+                    ShootingGoal.entries.forEach { option ->
+                        TextButton(onClick = {
+                            goal = option
+                            analyzer.setGoal(option)
+                            analysisResult = null
+                        }) { Text(option.label, color = if (goal == option) Color.Yellow else Color.White) }
+                    }
+                }
+            }
             if (referenceUri != null) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
