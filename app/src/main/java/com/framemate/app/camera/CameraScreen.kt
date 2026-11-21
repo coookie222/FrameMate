@@ -266,7 +266,8 @@ fun CameraScreen(
             .background(Color.Black)
             .systemBarsPadding(),
     ) {
-        Spacer(Modifier.weight(1f))
+        // 카메라는 위쪽에 붙이고, 남는 공간은 아래 조작부가 쓰도록
+        Spacer(Modifier.height(8.dp))
 
         // ── 카메라 영역 (미리보기 + 참고 사진 오버레이 + 가이드) ──
         Box(
@@ -370,9 +371,9 @@ fun CameraScreen(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1.4f)
-                .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.Center,
+                .weight(1f)
+                .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp),
+            verticalArrangement = Arrangement.SpaceEvenly,
         ) {
             if (analyzer != null) {
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
