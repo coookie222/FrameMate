@@ -24,7 +24,7 @@ app/src/main/java/com/framemate/app/
 
 ## 동작
 - 카메라 영역은 **3:4 고정** → 화면에 보이는 범위 = 실제 찍히는 범위.
-  참고 사진도 같은 3:4 영역에 Crop으로 겹쳐서, 3주차 좌표 비교(정수영)에서 기준을 맞추기 쉬움
+  참고 사진도 같은 3:4 영역에 Crop으로 겹쳐서, 3주차 좌표 비교에서 기준을 맞추기 쉬움
 - 투명도 10~90% 조절, 겹치기 켜기/끄기, 참고 사진 변경
 - 촬영 즉시 갤러리 `Pictures/FrameMate`에 저장 → 결과 화면에서 비교
 
@@ -46,7 +46,7 @@ camera/
 - 기본 분석기는 **ML Kit Pose Detection**을 사용하는 `MlKitCompositionAnalyzer`입니다. 데모 분석기는 화면 개발용으로만 남겨 두었습니다.
 
 ### 팀원별로 할 일
-- **정수영 (분석):** `MlKitCompositionAnalyzer`가 기존 인터페이스를 구현하며 `MainActivity`에 연결되어 있습니다.
+- **분석 담당:** `MlKitCompositionAnalyzer`가 기존 인터페이스를 구현하며 `MainActivity`에 연결되어 있습니다.
   - 결과의 `subject`, `target`은 중심·크기·여백을 계산할 수 있는 정규화 `PersonFrame`입니다.
   - `subjectBox`, `targetBox`, `score`, `tips`는 기존 가이드 UI와 호환됩니다.
   - `setViewport`와 CameraX의 sensor→view 변환으로 회전·미리보기 크롭을 보정합니다.
@@ -61,7 +61,7 @@ camera/
 - Photo Picker로 고른 Uri는 앱 실행 중에만 접근 권한이 유지됨.
   나중에 참고 사진을 저장해두고 다시 쓰려면 앱 내부 저장소로 복사하거나 Firebase Storage에 업로드 필요
 
-## 인물 분석 (정수영, 1~3주 차)
+## 인물 분석 (1~3주 차)
 
 - 지원 범위: 후면 카메라, 한 명의 인물. 얼굴의 신원을 식별하는 기능은 없습니다.
 - 참고 사진은 SINGLE_IMAGE_MODE, 카메라는 STREAM_MODE로 분석합니다.
