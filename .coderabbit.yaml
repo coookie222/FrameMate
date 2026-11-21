@@ -1,0 +1,30 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+language: ko-KR
+reviews:
+  profile: chill
+  request_changes_workflow: false
+  high_level_summary: true
+  poem: false
+  review_status: true
+  commit_status: true
+  auto_review:
+    enabled: true
+    auto_incremental_review: true
+    drafts: true
+  path_filters:
+    - '!**/build/**'
+    - '!**/.gradle/**'
+    - '!gradle/wrapper/gradle-wrapper.jar'
+  path_instructions:
+    - path: 'app/src/main/**/*.kt'
+      instructions: >-
+        한국어로 리뷰하세요. CameraX ImageProxy 해제, 코루틴 취소와 생명주기,
+        Compose 상태, ML Kit 비동기 결과의 순서, 회전·크롭 좌표 정규화,
+        인식 실패 시 점수 초기화, 메인 스레드 부하를 우선 확인하세요.
+        지원 범위는 후면 카메라의 1인 구도 분석입니다.
+    - path: 'app/src/test/**'
+      instructions: >-
+        실제 기기 인식 정확도 검증과 가짜 관절 데이터를 사용하는 단위 테스트를
+        구분하고, 경계값·인식 실패·오래된 콜백·프레임 해제를 확인하세요.
+chat:
+  auto_reply: true

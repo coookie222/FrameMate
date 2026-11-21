@@ -57,3 +57,7 @@ camera/
 ## 알아둘 점
 - Photo Picker로 고른 Uri는 앱 실행 중에만 접근 권한이 유지됨.
   나중에 참고 사진을 저장해두고 다시 쓰려면 앱 내부 저장소로 복사하거나 Firebase Storage에 업로드 필요
+
+## 이슈·PR·자동 검사
+
+작업 유형별 이슈 템플릿, Android CI, CodeRabbit 연결 방법은 [GitHub 작업 흐름](docs/github-workflow.md)을 참고하세요.
