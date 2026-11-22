@@ -94,7 +94,7 @@ class MlKitCompositionAnalyzer internal constructor(
                         if (closed || request != referenceId) return@addOnCompleteListener
                         reference = if (task.isSuccessful) PersonGeometry.extract(task.result, normalize) else null
                         referenceMessage = if (!task.isSuccessful) "참고 사진 분석에 실패했어요. 다른 사진을 선택하세요"
-                            else if (reference == null) "참고 사진에서 인물을 찾지 못했어요. 상체와 골반이 보이는 사진을 선택하세요"
+                            else if (reference == null) "참고 사진에서 인물을 찾지 못했어요. 양쪽 어깨와 얼굴 또는 골반이 보이는 사진을 선택하세요"
                             else "참고 사진 분석 완료"
                         resetLocked()
                     }
@@ -153,7 +153,7 @@ class MlKitCompositionAnalyzer internal constructor(
                             val frame = PersonGeometry.extract(task.result, transform)
                             if (frame == null) {
                                 smoother.reset()
-                                unavailable("한 명의 상체와 골반이 화면 안에 보이도록 담아 주세요")
+                                unavailable("한 명의 양쪽 어깨와 얼굴 또는 골반이 화면 안에 보이도록 담아 주세요")
                             } else {
                                 val current = smoother.update(frame)
                                 val evaluated = CompositionScorer.evaluate(current, reference, goal)

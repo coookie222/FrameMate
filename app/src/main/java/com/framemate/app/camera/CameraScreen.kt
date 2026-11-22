@@ -33,6 +33,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -382,7 +383,7 @@ fun CameraScreen(
                             goal = option
                             analyzer.setGoal(option)
                             analysisResult = null
-                        }) { Text(option.label, color = if (goal == option) Color.Yellow else Color.White) }
+                        }) { Text(option.label, color = if (goal == option) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) }
                     }
                 }
             }
