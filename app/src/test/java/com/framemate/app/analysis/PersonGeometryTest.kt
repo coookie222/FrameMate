@@ -19,6 +19,14 @@ internal fun landmarks(frame: PersonFrame = PersonFrame(.3f,.2f,.7f,.8f)): List<
     }
 }
 
+internal fun upperBodyLandmarks(faceY: Float = .2f, shoulderY: Float = .4f): List<Landmark> = listOf(
+    Landmark(PoseLandmark.LEFT_SHOULDER,90f,shoulderY*400,.99f),
+    Landmark(PoseLandmark.RIGHT_SHOULDER,210f,shoulderY*400,.99f),
+    Landmark(PoseLandmark.NOSE,150f,faceY*400,.99f),
+    Landmark(PoseLandmark.LEFT_EYE,135f,faceY*400,.99f),
+    Landmark(PoseLandmark.RIGHT_EYE,165f,faceY*400,.99f),
+)
+
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [29])
 class PersonGeometryTest {
@@ -55,5 +63,40 @@ class PersonGeometryTest {
         assertNull(PersonGeometry.extract(landmarks().map { if(it.type==PoseLandmark.LEFT_HIP) it.copy(confidence=.3f) else it },normalize))
         assertNull(PersonGeometry.extract(landmarks().map { if(it.type==PoseLandmark.RIGHT_SHOULDER) it.copy(x=-1f) else it },normalize))
         assertNull(PersonGeometry.extract(landmarks().map { it.copy(x=Float.NaN) },normalize))
+    }
+
+    private fun normalized(points: List<Landmark>) =
+        PersonGeometry.extract(points,Matrix().apply { setScale(1f/300,1f/400) })
+
+    @Test fun upperBodyWithoutHipsIncludesEstimatedCrownAndHeadroom() {
+        val result = normalized(upperBodyLandmarks())!!
+        assertEquals(.1f,result.top,.0001f)
+        assertEquals(.1f,result.headroom,.0001f)
+        assertEquals(.3f,result.height,.0001f)
+        assertEquals(.4f,result.width,.0001f)
+    }
+    @Test fun upperBodyRequiresBothShouldersAndThreeReliableDistinctFaceAnchors() {
+        val points = upperBodyLandmarks()
+        assertNull(normalized(points.filter { it.type != PoseLandmark.LEFT_SHOULDER }))
+        assertNull(normalized(points.map { if(it.type == PoseLandmark.LEFT_EYE) it.copy(confidence=.3f) else it }))
+        assertNull(normalized(points.map { if(it.type == PoseLandmark.NOSE) it.copy(y=-5f) else it }))
+        val incomplete = points.filter { it.type != PoseLandmark.LEFT_EYE }
+        assertNull(normalized(incomplete + incomplete.last()))
+    }
+    @Test fun estimatedCrownClipsAtScreenEdge() {
+        val result = normalized(upperBodyLandmarks(faceY=.02f,shoulderY=.3f))!!
+        assertEquals(0f,result.top,0f)
+        assertEquals(0f,result.headroom,0f)
+    }
+    @Test fun faceBelowShouldersDoesNotExtendBoundsUpwards() {
+        val result = normalized(upperBodyLandmarks(faceY=.5f,shoulderY=.4f))!!
+        assertEquals(.4f,result.top,.0001f)
+    }
+
+    @Test fun raisedHandDoesNotReplaceHeadroomWithHandMargin() {
+        val result = normalized(upperBodyLandmarks() +
+            Landmark(PoseLandmark.LEFT_WRIST,100f,20f,.99f))!!
+        assertEquals(.05f,result.top,.0001f)
+        assertEquals(.1f,result.headroom,.0001f)
     }
 }

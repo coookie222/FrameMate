@@ -11,21 +11,39 @@ internal object PersonGeometry {
     private val torso = setOf(PoseLandmark.LEFT_SHOULDER, PoseLandmark.RIGHT_SHOULDER,
         PoseLandmark.LEFT_HIP, PoseLandmark.RIGHT_HIP)
 
+    private val shoulders = setOf(PoseLandmark.LEFT_SHOULDER, PoseLandmark.RIGHT_SHOULDER)
+    private val face = setOf(PoseLandmark.NOSE, PoseLandmark.LEFT_EYE, PoseLandmark.RIGHT_EYE,
+        PoseLandmark.LEFT_EAR, PoseLandmark.RIGHT_EAR)
+
     fun extract(points: List<Landmark>, toNormalized: Matrix): PersonFrame? {
         val visible = points.filter { it.confidence.isFinite() && it.confidence >= .65f }
+            .distinctBy { it.type }
             .mapNotNull {
                 val xy = floatArrayOf(it.x, it.y)
                 toNormalized.mapPoints(xy)
                 if (xy.all { value -> value.isFinite() && value in 0f..1f })
                     it.copy(x = xy[0], y = xy[1]) else null
             }
-        if (visible.size < 8 || !visible.map { it.type }.containsAll(torso)) return null
+        val types = visible.map { it.type }.toSet()
+        val facePoints = visible.filter { it.type in face }
+        val hasTorso = visible.size >= 8 && types.containsAll(torso)
+        // Upper-body fallback still requires both shoulders and three distinct facial anchors.
+        val hasUpperBody = types.containsAll(shoulders) && facePoints.size >= 3
+        if (!hasTorso && !hasUpperBody) return null
         val l = visible.minOf { it.x }
         val r = visible.maxOf { it.x }
-        val t = visible.minOf { it.y }
+        val jointTop = visible.minOf { it.y }
+        val shoulderY = visible.filter { it.type in shoulders }.map { it.y }.average().toFloat()
+        val faceY = facePoints.map { it.y }.average().toFloat()
+        // A conservative crown estimate, applied identically to still/live normalized points.
+        // Face below shoulders (e.g. extreme pose) does not produce a fabricated extension.
+        val crown = if (hasUpperBody && shoulderY > faceY)
+            (facePoints.minOf { it.y } - .5f * (shoulderY - faceY)).coerceAtLeast(0f)
+        else jointTop
+        val t = minOf(jointTop, crown)
         val b = visible.maxOf { it.y }
         if (r - l < .02f || b - t < .05f) return null
-        return PersonFrame(l, t, r, b)
+        return PersonFrame(l, t, r, b, headroom = crown)
     }
 
     /** upright buffer → sensor → actual PreviewView → normalized viewport. */

@@ -123,4 +123,17 @@ class MlKitCompositionAnalyzerTest {
         assertEquals(100,result!!.score)
         a.close()
     }
+
+    @Test fun upperBodyReferenceAndLiveUseTheSameHeadroomCorrection() {
+        val live=FakePoseBackend(); val still=FakePoseBackend(); val a=analyzer(live,still)
+        a.setReference(bitmap()); still.requests[0].setResult(upperBodyLandmarks())
+        val frame=TestFrame(); var result:CompositionResult?=null
+        a.analyze(frame.image) { result=it }; live.requests[0].setResult(upperBodyLandmarks())
+        assertTrue(result!!.personDetected)
+        assertEquals(100,result!!.score)
+        assertEquals(.1f,result!!.subject!!.headroom,.0001f)
+        assertEquals(result!!.subject,result!!.target)
+        assertEquals(1,frame.closes)
+        a.close()
+    }
 }
