@@ -14,7 +14,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import com.framemate.app.analysis.CompositionAnalyzer
-import com.framemate.app.analysis.DemoCompositionAnalyzer
+import com.framemate.app.analysis.MlKitCompositionAnalyzer
+import androidx.compose.runtime.DisposableEffect
 import com.framemate.app.camera.CameraPermissionGate
 import com.framemate.app.camera.CameraScreen
 import com.framemate.app.result.ResultScreen
@@ -43,8 +44,8 @@ fun FrameMateCameraFlow() {
     var capturedUri by rememberSaveable { mutableStateOf<Uri?>(null) }
     var capturedScore by rememberSaveable { mutableStateOf<Int?>(null) }
 
-    // TODO(정수영): 분석 모듈이 완성되면 DemoCompositionAnalyzer() 대신 실제 구현으로 교체
-    val analyzer: CompositionAnalyzer = remember { DemoCompositionAnalyzer() }
+    val analyzer: CompositionAnalyzer = remember { MlKitCompositionAnalyzer() }
+    DisposableEffect(analyzer) { onDispose { analyzer.close() } }
 
     CameraPermissionGate {
         val captured = capturedUri

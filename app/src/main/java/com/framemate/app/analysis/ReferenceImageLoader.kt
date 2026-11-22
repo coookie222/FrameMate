@@ -32,10 +32,10 @@ suspend fun loadReferenceBitmap(
             val h = info.size.height
             val scale = maxSize.toFloat() / maxOf(w, h)
             if (scale < 1f) {
-                decoder.setTargetSize((w * scale).roundToInt(), (h * scale).roundToInt())
+                decoder.setTargetSize((w * scale).roundToInt().coerceAtLeast(1), (h * scale).roundToInt().coerceAtLeast(1))
             }
         }
-        centerCrop(decoded, CAMERA_ASPECT_RATIO)
+        centerCrop(decoded, CAMERA_ASPECT_RATIO).also { if (it !== decoded) decoded.recycle() }
     }.getOrNull()
 }
 
@@ -46,11 +46,11 @@ private fun centerCrop(bitmap: Bitmap, aspect: Float): Bitmap {
     val current = w.toFloat() / h
     return if (current > aspect) {
         // 옆으로 넓음 → 좌우를 자름
-        val newW = (h * aspect).roundToInt()
+        val newW = (h * aspect).roundToInt().coerceIn(1, w)
         Bitmap.createBitmap(bitmap, (w - newW) / 2, 0, newW, h)
     } else {
         // 위아래로 김 → 위아래를 자름
-        val newH = (w / aspect).roundToInt()
+        val newH = (w / aspect).roundToInt().coerceIn(1, h)
         Bitmap.createBitmap(bitmap, 0, (h - newH) / 2, w, newH)
     }
 }
