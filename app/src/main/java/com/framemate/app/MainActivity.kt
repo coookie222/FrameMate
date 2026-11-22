@@ -1,12 +1,12 @@
 package com.framemate.app
 
+import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -17,16 +17,20 @@ import com.framemate.app.analysis.CompositionAnalyzer
 import com.framemate.app.analysis.DemoCompositionAnalyzer
 import com.framemate.app.camera.CameraPermissionGate
 import com.framemate.app.camera.CameraScreen
+import com.framemate.app.navigation.FrameMateApp
 import com.framemate.app.result.ResultScreen
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        // 3안은 밝은 배경이라 상태 표시줄 아이콘을 어둡게 고정
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
+        )
         setContent {
-            MaterialTheme(colorScheme = darkColorScheme()) {
-                FrameMateCameraFlow()
-            }
+            // 홈 · 학습 · 내 기록 화면 연결은 FrameMateApp, 따라 찍기는 아래 FrameMateCameraFlow
+            FrameMateApp(followFlow = { FrameMateCameraFlow() })
         }
     }
 }

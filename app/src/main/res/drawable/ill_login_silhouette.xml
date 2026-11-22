@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Figma 3안 에셋 (01bb1.svg) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="64dp"
+    android:height="132dp"
+    android:viewportWidth="64"
+    android:viewportHeight="132">
+    <path
+        android:pathData="M32 35C40.2843 35 47 28.2843 47 20C47 11.7157 40.2843 5 32 5C23.7157 5 17 11.7157 17 20C17 28.2843 23.7157 35 32 35Z"
+        android:fillColor="#151513" />
+    <path
+        android:pathData="M2 132C2 86 15 42 32 42C49 42 62 86 62 132H2Z"
+        android:fillColor="#151513" />
+</vector>
