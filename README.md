@@ -64,6 +64,8 @@ if (referenceUri != null) {
 이 함수는 HTTPS 이미지 URL만 허용하고, 12 MB 이하 이미지 파일을 앱 캐시에 저장합니다.
 앱 캐시를 공유할 수 있도록 `FileProvider`가 반환한 `content://` Uri를 사용합니다.
 
+포토스팟 첫 화면에서는 갤러리 사진으로 포토스팟을 추가·조회·삭제하고, 선택한 사진을 따라 찍기 카메라로 전달합니다. 현재 목록은 Firebase 프로젝트 설정이 저장소에 없는 상태에서도 실행되도록 로컬 SharedPreferences에 보관합니다. Firestore 연동은 Firebase 설정 파일과 팀 프로젝트 구성이 준비되면 저장소 구현을 교체하는 후속 작업입니다.
+
 ## 알아둘 점
 - Photo Picker로 고른 Uri는 앱 실행 중에만 접근 권한이 유지됨.
   나중에 참고 사진을 저장해두고 다시 쓰려면 앱 내부 저장소로 복사하거나 Firebase Storage에 업로드 필요
