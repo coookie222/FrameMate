@@ -120,8 +120,8 @@ fun CameraScreen(
     analyzer: CompositionAnalyzer?,
     onReferenceSelected: (Uri?) -> Unit,
     onPhotoCaptured: (uri: Uri, score: Int?) -> Unit,
-    guideOverlay: @Composable BoxScope.(result: CompositionResult?, showGrid: Boolean) -> Unit =
-        { result, showGrid -> DefaultGuideOverlay(result, showGrid, showBoxes = true) },
+    guideOverlay: @Composable BoxScope.(result: CompositionResult?, showGrid: Boolean, goal: ShootingGoal) -> Unit =
+        { result, showGrid, goal -> DefaultGuideOverlay(result, showGrid, showBoxes = true, goal = goal) },
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -313,7 +313,7 @@ fun CameraScreen(
                 }
             }
 
-            guideOverlay(if (showGuide) analysisResult else null, showGrid)
+            guideOverlay(if (showGuide) analysisResult else null, showGrid, goal)
 
             // 오른쪽 위: 격자 / 가이드 / 자동 촬영 켜기·끄기, 참고 사진 해제
             Column(
