@@ -52,7 +52,17 @@ camera/
   `CameraScreen(guideOverlay = { result, showGrid -> 내 컴포저블(result) })`로 교체.
   `CompositionResult`의 `score`, `tips`, `personDetected`를 쓰면 됨
 - **김승완 (포토스팟):** `referenceUri`에 포토스팟 이미지 Uri를 넣어주면 바로 따라 찍기 시작.
-  Firebase Storage 이미지(https URL)를 쓰려면 먼저 기기에 내려받아 Uri로 넘기는 처리 필요
+  Firebase Storage의 HTTPS 다운로드 URL은 `cacheReferencePhoto(context, imageUrl)`로 앱 캐시에 저장한 뒤 받은 Uri를 `referenceUri`에 넘기면 됨
+
+```kotlin
+val referenceUri = cacheReferencePhoto(context, spot.imageUrl)
+if (referenceUri != null) {
+    // CameraScreen(referenceUri = referenceUri, ...)
+}
+```
+
+이 함수는 HTTPS 이미지 URL만 허용하고, 12 MB 이하 이미지 파일을 앱 캐시에 저장합니다.
+앱 캐시를 공유할 수 있도록 `FileProvider`가 반환한 `content://` Uri를 사용합니다.
 
 ## 알아둘 점
 - Photo Picker로 고른 Uri는 앱 실행 중에만 접근 권한이 유지됨.
