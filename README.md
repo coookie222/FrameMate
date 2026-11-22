@@ -95,3 +95,7 @@ bash gradlew testDebugUnitTest assembleDebug lintDebug
 프레임 해제와 종료 이후 콜백을 확인합니다. 테스트의 인식 결과는 가짜 관절 데이터입니다.
 실제 기기에서 세로/가로 회전, 인물 가림·이탈·재등장, 빠른 사진 교체,
 장시간 촬영의 지연·발열을 확인하고 임계값을 조정해야 합니다.
+
+## 이슈·PR·자동 검사
+
+작업 유형별 이슈 템플릿, Android CI, CodeRabbit 연결 방법은 [GitHub 작업 흐름](docs/github-workflow.md)을 참고하세요.
