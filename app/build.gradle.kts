@@ -4,6 +4,11 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+// Firebase config stays out of Git. Apply the plugin only on machines that have it.
+if (file("google-services.json").isFile) {
+    apply(plugin = "com.google.gms.google-services")
+}
+
 android {
     namespace = "com.framemate.app"
     compileSdk = 35
@@ -37,6 +42,11 @@ android {
 
 dependencies {
     val cameraxVersion = "1.4.1"
+
+    // Firebase SDK versions are managed together through the Firebase BoM.
+    implementation(platform("com.google.firebase:firebase-bom:34.1.0"))
+    implementation("com.google.firebase:firebase-firestore")
+    implementation("com.google.firebase:firebase-auth")
 
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.activity:activity-compose:1.9.3")

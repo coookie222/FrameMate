@@ -14,6 +14,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import com.framemate.app.auth.FirebaseAuthGate
 import com.framemate.app.analysis.CompositionAnalyzer
 import com.framemate.app.analysis.DemoCompositionAnalyzer
 import com.framemate.app.camera.CameraPermissionGate
@@ -27,7 +28,9 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
-                FrameMateCameraFlow()
+                FirebaseAuthGate { user ->
+                    FrameMateCameraFlow(user.uid, user.email.orEmpty())
+                }
             }
         }
     }
@@ -40,7 +43,7 @@ class MainActivity : ComponentActivity() {
  * 여기서는 상태 몇 개로 화면만 전환한다.
  */
 @Composable
-fun FrameMateCameraFlow() {
+fun FrameMateCameraFlow(userId: String, email: String) {
     var referenceUri by rememberSaveable { mutableStateOf<Uri?>(null) }
     var capturedUri by rememberSaveable { mutableStateOf<Uri?>(null) }
     var capturedScore by rememberSaveable { mutableStateOf<Int?>(null) }
@@ -56,6 +59,8 @@ fun FrameMateCameraFlow() {
 
     if (!showCamera) {
         PhotoSpotScreen(
+            userId = userId,
+            email = email,
             onStartFollowing = { uri ->
                 referenceUri = uri
                 showCamera = true

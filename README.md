@@ -3,6 +3,33 @@
 1~2주 차 범위: CameraX 촬영, 참고 사진 불러오기, 반투명 오버레이·투명도 조절, 촬영 결과 저장·비교.
 
 ## 실행 방법
+Firebase 콘솔에서 Android 앱 `com.framemate.app`을 등록한 뒤 해당 프로젝트의
+`google-services.json`을 `app/google-services.json`에 두세요. 이 파일은 Git에 포함하지 않습니다.
+Authentication에서 이메일/비밀번호 로그인을 활성화하고 Cloud Firestore 데이터베이스를 만드세요.
+`photoSpots` 컬렉션은 로그인한 사용자는 읽고, 문서 작성자만 수정·삭제하도록 다음 규칙을 적용하세요.
+
+```text
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /photoSpots/{spotId} {
+      allow read: if request.auth != null;
+      allow create: if request.auth != null
+                    && request.resource.data.createdBy == request.auth.uid;
+      allow update: if request.auth != null
+                    && resource.data.createdBy == request.auth.uid
+                    && request.resource.data.createdBy == resource.data.createdBy;
+      allow delete: if request.auth != null
+                    && resource.data.createdBy == request.auth.uid;
+    }
+  }
+}
+```
+
+앱에서 회원가입·로그인한 뒤 포토스팟을 저장하면 이름, 위치, HTTPS 사진 주소가 Firestore에 기록됩니다.
+기기에서 고른 사진 파일은 Firebase Storage에 올라가지 않고 이 기기에만 남습니다.
+여러 기기에서 같은 사진을 보려면 HTTPS 이미지 주소를 입력하세요.
+
 1. Android Studio → **File > Open** → 이 `FrameMate` 폴더 선택
 2. Gradle Wrapper가 없다고 나오면 안내에 따라 생성(또는 **OK / Use Gradle wrapper**)
 3. 버전 업그레이드 제안이 나오면 받아도 됨
@@ -64,11 +91,11 @@ if (referenceUri != null) {
 이 함수는 HTTPS 이미지 URL만 허용하고, 12 MB 이하 이미지 파일을 앱 캐시에 저장합니다.
 앱 캐시를 공유할 수 있도록 `FileProvider`가 반환한 `content://` Uri를 사용합니다.
 
-포토스팟 첫 화면에서는 갤러리 사진으로 포토스팟을 추가·조회·삭제하고, 선택한 사진을 따라 찍기 카메라로 전달합니다. 현재 목록은 Firebase 프로젝트 설정이 저장소에 없는 상태에서도 실행되도록 로컬 SharedPreferences에 보관합니다. Firestore 연동은 Firebase 설정 파일과 팀 프로젝트 구성이 준비되면 저장소 구현을 교체하는 후속 작업입니다.
+포토스팟 정보는 Firestore에서 실시간으로 불러오고 추가·수정·삭제합니다. 선택한 갤러리 사진 Uri는 로컬에 저장하며, HTTPS 사진은 앱 캐시에 내려받아 카메라 참고 사진으로 사용합니다.
 
 ## 알아둘 점
-- Photo Picker로 고른 Uri는 앱 실행 중에만 접근 권한이 유지됨.
-  나중에 참고 사진을 저장해두고 다시 쓰려면 앱 내부 저장소로 복사하거나 Firebase Storage에 업로드 필요
+- Firebase 프로젝트에 앱을 등록하고 `google-services.json`을 넣어야 앱을 실행할 수 있습니다.
+- `google-services.json`은 기기별 Firebase 설정 파일이므로 Git에 커밋하지 마세요.
 
 ## 이슈·PR·자동 검사
 
