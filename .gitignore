@@ -10,3 +10,6 @@
 .cxx/
 
 .kotlin/
+*.keystore
+*.jks
+google-services.json
