@@ -8,6 +8,8 @@
 /captures/
 .externalNativeBuild/
 .cxx/
-google-services.json
 .kotlin/
+*.keystore
+*.jks
+google-services.json
 gradle/gradle-daemon-jvm.properties
