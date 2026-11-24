@@ -92,6 +92,7 @@ fun BoxScope.DefaultGuideOverlay(
 
     // ── 코칭 카드 ──
     val tip = when {
+        result.tips.isNotEmpty() -> result.tips.first()
         !result.personDetected -> CoachingTip("인물이 보이지 않아요. 화면 안에 사람이 들어오게 해 주세요.")
         else -> result.tips.firstOrNull()
     }
