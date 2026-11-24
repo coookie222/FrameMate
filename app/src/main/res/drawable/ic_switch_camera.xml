@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Figma 3안 에셋 (f058c.svg) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="22dp"
+    android:height="22dp"
+    android:viewportWidth="22"
+    android:viewportHeight="22">
+    <path
+        android:pathData="M2.75 11C2.75455 9.35506 3.25074 7.74904 4.17482 6.3882C5.09891 5.02735 6.40871 3.97382 7.936 3.3629C9.46329 2.75199 11.1383 2.61158 12.746 2.95972C14.3537 3.30786 15.8206 4.12865 16.9583 5.31667L19.25 7.33333M14.6667 7.33333H19.25V2.75M19.25 11C19.2454 12.6449 18.7493 14.251 17.8252 15.6118C16.9011 16.9726 15.5913 18.0262 14.064 18.6371C12.5367 19.248 10.8617 19.3884 9.25399 19.0403C7.64631 18.6921 6.1794 17.8714 5.04167 16.6833L2.75 14.6667M7.33333 14.6667H2.75V19.25"
+        android:strokeColor="#161616"
+        android:strokeWidth="1.55833"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>

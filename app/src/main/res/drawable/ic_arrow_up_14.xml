@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Figma 3안 에셋 (7189a.svg) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="14dp"
+    android:height="14dp"
+    android:viewportWidth="14"
+    android:viewportHeight="14">
+    <path
+        android:pathData="M7 11.0833V2.91667M10.5 6.41667L7 2.91667L3.5 6.41667"
+        android:strokeColor="#FFD43B"
+        android:strokeWidth="1.28333"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>

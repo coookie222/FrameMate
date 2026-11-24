@@ -51,6 +51,9 @@ dependencies {
     implementation("androidx.compose.ui:ui-tooling-preview")
     debugImplementation("androidx.compose.ui:ui-tooling")
 
+    // 화면 이동 (홈 · 학습 · 리포트 · 내 기록)
+    implementation("androidx.navigation:navigation-compose:2.8.5")
+
     // CameraX
     implementation("androidx.camera:camera-core:$cameraxVersion")
     implementation("androidx.camera:camera-camera2:$cameraxVersion")
@@ -63,4 +66,6 @@ dependencies {
 
     // 이미지 표시 (참고 사진 / 촬영 결과)
     implementation("io.coil-kt:coil-compose:2.7.0")
+
+    testImplementation("junit:junit:4.13.2")
 }
