@@ -111,3 +111,7 @@ bash gradlew testDebugUnitTest assembleDebug lintDebug
 ## 이슈·PR·자동 검사
 
 작업 유형별 이슈 템플릿, Android CI, CodeRabbit 연결 방법은 [GitHub 작업 흐름](docs/github-workflow.md)을 참고하세요.
+
+## 학습 UI 분석 연동
+
+실제 분석기 연결, 학습 점수와 따라 찍기 점수의 구분, 자동 테스트 범위와 실기기 검증표는 [학습 분석 검증](docs/learning-analysis-validation.md)을 참고하세요.

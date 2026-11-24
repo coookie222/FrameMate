@@ -1,0 +1,156 @@
+package com.framemate.app.learn
+
+import android.graphics.Matrix
+import android.os.SystemClock
+import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.ImageProxy
+import com.framemate.app.analysis.CompositionAnalyzer
+import com.framemate.app.analysis.CompositionResult
+import com.framemate.app.analysis.ShootingGoal
+import com.framemate.app.camera.FrameAnalyzer
+import java.util.concurrent.Executor
+
+internal data class LearningFrame(
+    val subject: SubjectBox? = null,
+    val coaching: Coaching = Coaching.Searching,
+)
+
+/** One foreground camera binding. The navigation destination owns/ closes the ML detector. */
+internal class LearningAnalysisSession(
+    private val analyzer: CompositionAnalyzer,
+    initialGoal: LearningGoal,
+    private val delivery: Executor,
+    private val clock: () -> Long = SystemClock::elapsedRealtime,
+    private val onFrame: (LearningFrame) -> Unit,
+) : ImageAnalysis.Analyzer, AutoCloseable {
+    private val lock = Any()
+    private var closed = false
+    private var generation = 0L
+    private var goal = initialGoal
+    private var viewport = 0 to 0
+    private var transform: FloatArray? = null
+    private val stabilizer = CoachingStabilizer()
+    private var latest = LearningFrame()
+    private var lastResultAt: Long? = null
+    private var bridge = newBridge()
+
+    init {
+        analyzer.setReference(null)
+        analyzer.updateViewTransform(null)
+        analyzer.setGoal(initialGoal.analysisGoal())
+    }
+
+    private fun newBridge(): FrameAnalyzer {
+        val token = generation
+        return FrameAnalyzer(analyzer, clock = clock) { result ->
+            val completedAt = clock()
+            delivery.execute {
+                synchronized(lock) {
+                    if (!closed && token == generation &&
+                        (analyzer.isCurrent(result) || result == CompositionResult.NONE)) {
+                        if (clock() - completedAt > MAX_RESULT_AGE_MS) resetLocked()
+                        else accept(result, completedAt)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun accept(result: CompositionResult, completedAt: Long) {
+        // No RectF fallback: it cannot distinguish raised hands from estimated headroom.
+        val subject = result.subject?.takeIf { result.personDetected }?.let {
+            SubjectBox(it.left, it.top, it.right, it.bottom, it.headroom)
+        }
+        val now = clock()
+        val coaching = stabilizer.update(LearningCoach.evaluate(goal, subject), now)
+        latest = LearningFrame(subject, coaching)
+        lastResultAt = completedAt
+        onFrame(latest)
+    }
+
+    /** Close the old bridge so already queued results cannot cross a goal/geometry change. */
+    private fun resetLocked() {
+        generation++
+        bridge.close()
+        bridge = newBridge()
+        stabilizer.reset()
+        latest = LearningFrame()
+        lastResultAt = null
+        val token = generation
+        delivery.execute {
+            synchronized(lock) {
+                // Do not erase a fresh result delivered before this reset runnable.
+                if (!closed && token == generation && lastResultAt == null) onFrame(latest)
+            }
+        }
+    }
+
+    fun setGoal(next: LearningGoal) = synchronized(lock) {
+        if (!closed && goal != next) {
+            goal = next
+            analyzer.setGoal(next.analysisGoal())
+            resetLocked()
+        }
+    }
+
+    fun setViewport(width: Int, height: Int) = synchronized(lock) {
+        if (!closed && viewport != (width to height)) {
+            viewport = width to height
+            analyzer.setViewport(width, height)
+            resetLocked()
+        }
+    }
+
+    override fun getTargetCoordinateSystem() = ImageAnalysis.COORDINATE_SYSTEM_VIEW_REFERENCED
+    override fun getDefaultTargetResolution() = bridge.defaultTargetResolution
+
+    override fun updateTransform(matrix: Matrix?) = synchronized(lock) {
+        if (!closed) {
+            val values = matrix?.let { FloatArray(9).also(it::getValues) }
+            if (!java.util.Arrays.equals(transform, values)) {
+                transform = values
+                analyzer.updateViewTransform(matrix)
+                resetLocked()
+            }
+        }
+    }
+
+    override fun analyze(image: ImageProxy) {
+        val target = synchronized(lock) { if (closed) null else bridge }
+        if (target == null) image.close() else target.analyze(image)
+    }
+
+    /** Used by both the watchdog and shutter so a stopped stream cannot save an old score. */
+    fun snapshot(): LearningFrame = synchronized(lock) {
+        val at = lastResultAt
+        if (closed) return@synchronized LearningFrame()
+        if (at != null && clock() - at > MAX_RESULT_AGE_MS) {
+            analyzer.setReference(null)
+            resetLocked()
+        }
+        latest
+    }
+
+    override fun close() = synchronized(lock) {
+        if (!closed) {
+            closed = true
+            generation++
+            bridge.close()
+            analyzer.updateViewTransform(null)
+            analyzer.setReference(null)
+            stabilizer.reset()
+            latest = LearningFrame()
+            lastResultAt = null
+        }
+    }
+
+    companion object {
+        const val MAX_RESULT_AGE_MS = 1_000L
+    }
+}
+
+private fun LearningGoal.analysisGoal(): ShootingGoal = when (this) {
+    LearningGoal.PORTRAIT -> ShootingGoal.CENTER
+    LearningGoal.SCENERY -> ShootingGoal.SCENERY
+    LearningGoal.THIRDS -> ShootingGoal.THIRDS
+}

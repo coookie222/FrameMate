@@ -107,7 +107,7 @@ private fun HeadroomRuler(subject: SubjectBox, label: String, measureTop: Dp) {
     Canvas(Modifier.fillMaxSize()) {
         val x = size.width * anchorX + (if (onRight) gap else -gap).toPx()
         val top = measureTop.toPx()
-        val bottom = (size.height * subject.top).coerceAtLeast(top + 8.dp.toPx())
+        val bottom = (size.height * subject.headroom).coerceAtLeast(top + 8.dp.toPx())
         val stroke = 2.dp.toPx()
         val tick = 8.dp.toPx()
         drawLine(FmColors.Adjust, Offset(x, top), Offset(x, bottom), stroke)
@@ -119,7 +119,7 @@ private fun HeadroomRuler(subject: SubjectBox, label: String, measureTop: Dp) {
             // 자의 세로 가운데 = (상단 바 아래 + 정수리) / 2
             .fractionOffset(
                 x = anchorX,
-                y = subject.top / 2,
+                y = subject.headroom / 2,
                 dx = if (onRight) gap + 10.dp else -(gap + 10.dp),
                 dy = measureTop / 2 - 14.dp,
                 anchorEnd = !onRight,
