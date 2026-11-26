@@ -15,10 +15,11 @@ import com.framemate.app.camera.Coaching as Card
  */
 object LearnCardWriter {
 
-    fun write(coaching: Coaching, subject: SubjectBox?): Card = when (coaching) {
+    /** @param hint 인물을 못 찾았을 때 분석 모듈이 알려준 이유. 있으면 그대로 보여준다. */
+    fun write(coaching: Coaching, subject: SubjectBox?, hint: String? = null): Card = when (coaching) {
         Coaching.Searching -> Card(
             title = "인물을 찾고 있어요",
-            detail = "찍을 사람의 상반신이 화면에 들어오게 해 주세요",
+            detail = hint ?: "찍을 사람의 상반신이 화면에 들어오게 해 주세요",
         )
         is Coaching.Evaluated -> {
             val checks = coaching.checks.map { CheckItem(it.kind.chip, it.ok) }

@@ -13,6 +13,8 @@ import java.util.concurrent.Executor
 internal data class LearningFrame(
     val subject: SubjectBox? = null,
     val coaching: Coaching = Coaching.Searching,
+    /** 인물을 못 찾았을 때 분석 모듈이 알려준 이유 (예: "카메라 화면을 준비하고 있어요") */
+    val hint: String? = null,
 )
 
 /** One foreground camera binding. The navigation destination owns/ closes the ML detector. */
@@ -63,7 +65,8 @@ internal class LearningAnalysisSession(
         }
         val now = clock()
         val coaching = stabilizer.update(LearningCoach.evaluate(goal, subject), now)
-        latest = LearningFrame(subject, coaching)
+        val hint = if (subject == null) result.tips.firstOrNull()?.message else null
+        latest = LearningFrame(subject, coaching, hint)
         lastResultAt = completedAt
         onFrame(latest)
     }

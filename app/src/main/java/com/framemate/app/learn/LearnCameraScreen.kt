@@ -251,7 +251,7 @@ fun LearnCameraScreen(
             ) {
                 if (granted) {
                     // 따라 찍기 카메라와 같은 코칭 카드 (체크리스트 + 행동 문구 + 숫자)
-                    val card = rememberHeldCoaching(LearnCardWriter.write(coaching, subject))
+                    val card = rememberHeldCoaching(LearnCardWriter.write(coaching, subject, frame.hint))
                     val whyKind = evaluated?.primary?.kind
                     AnimatedContent(
                         targetState = card,
