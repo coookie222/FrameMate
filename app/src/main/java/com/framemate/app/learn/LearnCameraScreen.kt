@@ -1,5 +1,8 @@
 package com.framemate.app.learn
 
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import com.framemate.app.camera.CAMERA_ASPECT_RATIO
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -22,15 +25,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
@@ -191,19 +191,21 @@ fun LearnCameraScreen(
         }
     }
 
-    val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val evaluated = coaching as? Coaching.Evaluated
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(FmColors.SurfaceBase),
+            .background(FmColors.SurfaceBase)
+            .statusBarsPadding(),
     ) {
-        // ── 미리보기 영역 ──
+        // 따라 찍기 카메라와 같은 배치: 위에 3:4 미리보기, 남는 공간은 아래 조작부
+        Spacer(Modifier.height(8.dp))
+        // ── 미리보기 영역 (3:4 = 실제로 찍히는 사진 비율) ──
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f)
+                .aspectRatio(CAMERA_ASPECT_RATIO)
                 .background(Brush.verticalGradient(listOf(Color(0xFF4A5862), Color(0xFF737A70), Color(0xFF4F4A3E)))),
         ) {
             if (granted) {
@@ -219,14 +221,13 @@ fun LearnCameraScreen(
                         session?.setViewport(it.width, it.height)
                     },
                 )
-                LearnOverlay(goal, coaching, subject, showGrid, measureTop = topInset + 56.dp)
+                LearnOverlay(goal, coaching, subject, showGrid, measureTop = 56.dp)
             }
 
             // 상단 바: 닫기 · 구도 점수 · 플래시(또는 격자)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .statusBarsPadding()
                     .height(56.dp)
                     .padding(horizontal = 8.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -284,10 +285,12 @@ fun LearnCameraScreen(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .weight(1f)
                 .background(FmColors.SurfaceBase)
                 .navigationBarsPadding()
-                .padding(bottom = 28.dp),
+                .padding(bottom = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
         ) {
             Row(
                 modifier = Modifier.height(48.dp),
