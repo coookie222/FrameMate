@@ -1,5 +1,10 @@
 package com.framemate.app.navigation
 
+import androidx.compose.foundation.layout.statusBarsPadding
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import com.framemate.app.camera.ReferenceStore
+import com.framemate.app.photospot.PhotoSpotScreen
 import android.app.Activity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -41,7 +46,6 @@ import com.framemate.app.learn.LearningGoal
 import com.framemate.app.learn.PrincipleScreen
 import com.framemate.app.learn.ReportScreen
 import com.framemate.app.records.RecordsScreen
-import com.framemate.app.travel.TravelPlaceholderScreen
 import com.framemate.app.ui.components.FmBottomNav
 import com.framemate.app.ui.components.MainTab
 import com.framemate.app.ui.theme.FrameMateTheme
@@ -178,6 +182,8 @@ private fun AppNavHost(
 @Composable
 private fun MainTabs(user: User, records: List<PracticeRecord>, nav: NavHostController, auth: AuthRepository) {
     var tab by rememberSaveable { mutableStateOf(MainTab.HOME) }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     fun openTab(next: MainTab) {
         if (next == MainTab.LEARN) nav.navigate(Routes.learnGoal(records.lastOrNull()?.goal ?: LearningGoal.PORTRAIT))
         else tab = next
@@ -201,7 +207,23 @@ private fun MainTabs(user: User, records: List<PracticeRecord>, nav: NavHostCont
                     onOpenReport = { nav.navigate(Routes.report(it.id, fromCamera = false)) },
                     onSeeAllReports = { tab = MainTab.RECORDS },
                 )
-                MainTab.TRAVEL -> TravelPlaceholderScreen()
+                MainTab.TRAVEL -> Box(Modifier.statusBarsPadding()) {
+                    // 포토스팟을 고르면 참고 사진으로 저장한 뒤 따라 찍기 카메라를 연다
+                    PhotoSpotScreen(
+                        onStartFollowing = { uri ->
+                            scope.launch {
+                                ReferenceStore.import(context, uri)
+                                nav.navigate(Routes.FOLLOW)
+                            }
+                        },
+                        onStartWithoutReference = {
+                            scope.launch {
+                                ReferenceStore.clear(context)
+                                nav.navigate(Routes.FOLLOW)
+                            }
+                        },
+                    )
+                }
                 MainTab.RECORDS -> RecordsScreen(
                     user = user,
                     records = records,

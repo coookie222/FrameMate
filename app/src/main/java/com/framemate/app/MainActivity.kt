@@ -4,7 +4,6 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.BackHandler
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -21,7 +20,6 @@ import com.framemate.app.camera.CameraPermissionGate
 import androidx.compose.ui.platform.LocalContext
 import com.framemate.app.camera.CameraScreen
 import com.framemate.app.camera.ReferenceStore
-import com.framemate.app.photospot.PhotoSpotScreen
 import com.framemate.app.navigation.FrameMateApp
 import com.framemate.app.result.ResultScreen
 
@@ -53,28 +51,12 @@ fun FrameMateCameraFlow() {
     var referenceUri by rememberSaveable { mutableStateOf(ReferenceStore.current(context)) }
     var capturedUri by rememberSaveable { mutableStateOf<Uri?>(null) }
     var capturedScore by rememberSaveable { mutableStateOf<Int?>(null) }
-    var showCamera by rememberSaveable { mutableStateOf(false) }
-
-    BackHandler(enabled = showCamera && capturedUri == null) {
-        showCamera = false
-        referenceUri = null
-    }
-
     val analyzer: CompositionAnalyzer = remember { MlKitCompositionAnalyzer() }
     DisposableEffect(analyzer) { onDispose { analyzer.close() } }
 
-    if (!showCamera) {
-        PhotoSpotScreen(
-            onStartFollowing = { uri ->
-                referenceUri = uri
-                showCamera = true
-            },
-            onStartWithoutReference = {
-                referenceUri = null
-                showCamera = true
-            },
-        )
-    } else {
+    // 홈의 "따라 찍기"는 바로 카메라로 연다. 포토스팟은 여행지 탭에서 고르면
+    // ReferenceStore에 저장된 뒤 이 화면이 열리면서 참고 사진으로 바로 쓰인다.
+    run {
         CameraPermissionGate {
             val captured = capturedUri
             if (captured == null) {
