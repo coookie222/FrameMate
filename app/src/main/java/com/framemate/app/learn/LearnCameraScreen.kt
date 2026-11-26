@@ -62,6 +62,13 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.framemate.app.R
 import com.framemate.app.analysis.CompositionAnalyzer
+import com.framemate.app.camera.CameraScoreBadge
+import com.framemate.app.camera.CoachingCard
+import com.framemate.app.camera.rememberHeldCoaching
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import com.framemate.app.data.PracticeRecord
 import com.framemate.app.home.PhotoThumbnail
 import com.framemate.app.ui.components.BarIconButton
@@ -226,7 +233,8 @@ fun LearnCameraScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 BarIconButton(R.drawable.ic_close, "닫기", onClose)
-                ScoreBadge(coaching)
+                // 따라 찍기 카메라와 같은 점수 배지
+                CameraScoreBadge(evaluated?.score)
                 if (goal == LearningGoal.THIRDS) {
                     BarIconButton(R.drawable.ic_grid, if (showGrid) "격자 끄기" else "격자 켜기", { showGrid = !showGrid },
                         tint = if (showGrid) null else FmColors.Fg3)
@@ -236,22 +244,29 @@ fun LearnCameraScreen(
                 }
             }
 
-            if (granted && evaluated != null && !evaluated.success && evaluated.checks.size > 1) {
-                CheckChips(
-                    evaluated.checks,
-                    Modifier
-                        .statusBarsPadding()
-                        .padding(start = 16.dp, top = 64.dp),
-                )
-            }
-
             Box(
                 Modifier
                     .align(Alignment.BottomCenter)
                     .padding(start = 12.dp, end = 12.dp, bottom = 10.dp),
             ) {
                 if (granted) {
-                    CoachingSheet(coaching, onWhy)
+                    // 따라 찍기 카메라와 같은 코칭 카드 (체크리스트 + 행동 문구 + 숫자)
+                    val card = rememberHeldCoaching(LearnCardWriter.write(coaching, subject))
+                    val whyKind = evaluated?.primary?.kind
+                    AnimatedContent(
+                        targetState = card,
+                        contentKey = { it?.title },
+                        transitionSpec = { fadeIn() togetherWith fadeOut() },
+                        label = "learnCoaching",
+                    ) { current ->
+                        if (current != null) {
+                            CoachingCard(
+                                current,
+                                actionLabel = if (whyKind != null && !current.good) "왜 그런가요?" else null,
+                                onAction = { whyKind?.let(onWhy) },
+                            )
+                        }
+                    }
                 } else if (denied) {
                     CameraPermissionCard(
                         onOpenSettings = {
@@ -348,36 +363,6 @@ fun LearnCameraScreen(
                 )
             }
         }
-    }
-}
-
-@Composable
-private fun ScoreBadge(coaching: Coaching) {
-    val evaluated = coaching as? Coaching.Evaluated
-    val success = evaluated?.success == true
-    Row(
-        modifier = Modifier
-            .height(34.dp)
-            .then(
-                if (success) Modifier.background(FmColors.Focus, FmShape)
-                else Modifier
-                    .background(FmColors.OverlayLight, FmShape)
-                    .border(1.dp, FmColors.Border10, FmShape),
-            )
-            .padding(horizontal = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
-    ) {
-        Text(
-            "구도 점수",
-            style = TextStyle(
-                fontSize = 13.sp,
-                lineHeight = 13.sp,
-                fontWeight = if (success) FontWeight.Bold else FontWeight.Medium,
-                color = FmColors.Fg,
-            ),
-        )
-        Text(evaluated?.score?.toString() ?: "—", style = FmType.numeric(15f))
     }
 }
 

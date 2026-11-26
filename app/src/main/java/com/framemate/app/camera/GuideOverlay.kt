@@ -19,6 +19,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Row
@@ -84,21 +85,7 @@ fun BoxScope.DefaultGuideOverlay(
 
     // ── 점수 배지 ──
     result.score?.let { score ->
-        val animated by animateFloatAsState(score.toFloat(), label = "score")
-        Box(
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .padding(12.dp)
-                .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(12.dp))
-                .padding(horizontal = 12.dp, vertical = 6.dp),
-        ) {
-            Text(
-                text = "구도 ${animated.toInt()}점",
-                color = scoreColor(score),
-                fontWeight = FontWeight.Bold,
-                fontSize = 18.sp,
-            )
-        }
+        CameraScoreBadge(score, Modifier.align(Alignment.TopStart).padding(12.dp))
     }
 
     // ── 코칭 카드: 체크리스트 + 행동 안내 + 숫자 ──
@@ -127,7 +114,7 @@ fun BoxScope.DefaultGuideOverlay(
 private const val MIN_HOLD_MS = 1500L
 
 @Composable
-private fun rememberHeldCoaching(candidate: Coaching?): Coaching? {
+fun rememberHeldCoaching(candidate: Coaching?): Coaching? {
     var held by remember { mutableStateOf(candidate) }
     var lastChange by remember { mutableLongStateOf(0L) }
     LaunchedEffect(candidate?.title) {
@@ -140,8 +127,37 @@ private fun rememberHeldCoaching(candidate: Coaching?): Coaching? {
     return if (candidate != null && candidate.title == held?.title) candidate else held
 }
 
+/**
+ * 점수 배지 ("구도 72점"). 따라 찍기·학습 카메라 공용.
+ * 80점 이상 초록, 50점 이상 노랑, 그 아래 빨강.
+ */
 @Composable
-private fun CoachingCard(c: Coaching) {
+fun CameraScoreBadge(score: Int?, modifier: Modifier = Modifier) {
+    val animated by animateFloatAsState((score ?: 0).toFloat(), label = "score")
+    Box(
+        modifier = modifier
+            .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(12.dp))
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+    ) {
+        Text(
+            text = if (score == null) "구도 –" else "구도 ${animated.toInt()}점",
+            color = score?.let(::scoreColor) ?: Color.White,
+            fontWeight = FontWeight.Bold,
+            fontSize = 18.sp,
+        )
+    }
+}
+
+/**
+ * 코칭 카드 (체크리스트 + 화살표 + 행동 문구 + 숫자). 따라 찍기·학습 카메라 공용.
+ * @param actionLabel 카드 아래 작은 링크 (예: "왜 그런가요?"). null이면 표시 안 함.
+ */
+@Composable
+fun CoachingCard(
+    c: Coaching,
+    actionLabel: String? = null,
+    onAction: () -> Unit = {},
+) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -186,6 +202,17 @@ private fun CoachingCard(c: Coaching) {
                     Text(text = it, color = Color.LightGray, fontSize = 13.sp)
                 }
             }
+        }
+        if (actionLabel != null) {
+            Text(
+                text = "$actionLabel  →",
+                color = Okay,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier
+                    .clickable(onClick = onAction)
+                    .padding(vertical = 4.dp),
+            )
         }
     }
 }
