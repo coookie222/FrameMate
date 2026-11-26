@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.framemate.app.analysis.CompositionResult
@@ -103,7 +104,7 @@ fun BoxScope.DefaultGuideOverlay(
         modifier = Modifier
             .align(Alignment.BottomCenter)
             .fillMaxWidth()
-            .padding(12.dp),
+            .padding(8.dp),
         label = "coaching",
     ) { current ->
         if (current != null) CoachingCard(current)
@@ -158,61 +159,67 @@ fun CoachingCard(
     actionLabel: String? = null,
     onAction: () -> Unit = {},
 ) {
+    // 카메라 화면을 덜 가리도록 두 줄짜리 납작한 카드
+    // 1줄: 화살표 + 행동 문구        2줄: 숫자 · 체크 점 · 링크
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(Color.Black.copy(alpha = 0.68f), RoundedCornerShape(16.dp))
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+            .background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(14.dp))
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        if (c.checks.isNotEmpty()) {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                c.checks.forEach { item ->
-                    Text(
-                        text = (if (item.ok) "✓ " else "! ") + item.label,
-                        color = if (item.ok) Good else Bad,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier
-                            .background(Color.White.copy(alpha = 0.08f), RoundedCornerShape(50))
-                            .padding(horizontal = 10.dp, vertical = 4.dp),
-                    )
-                }
-            }
-        }
         Row(verticalAlignment = Alignment.CenterVertically) {
             val arrow = if (c.good) "✓" else c.direction.arrow
             if (arrow.isNotEmpty()) {
                 Text(
                     text = arrow,
                     color = if (c.good) Good else Okay,
-                    fontSize = 28.sp,
+                    fontSize = 20.sp,
                     fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(end = 12.dp),
+                    modifier = Modifier.padding(end = 8.dp),
                 )
             }
-            Column {
-                Text(
-                    text = c.title,
-                    color = Color.White,
-                    fontWeight = FontWeight.Bold,
-                    style = MaterialTheme.typography.bodyLarge,
-                )
-                c.detail?.let {
-                    Text(text = it, color = Color.LightGray, fontSize = 13.sp)
-                }
-            }
-        }
-        if (actionLabel != null) {
             Text(
-                text = "$actionLabel  →",
-                color = Okay,
-                fontSize = 13.sp,
+                text = c.title,
+                color = Color.White,
                 fontWeight = FontWeight.Bold,
-                modifier = Modifier
-                    .clickable(onClick = onAction)
-                    .padding(vertical = 4.dp),
+                fontSize = 15.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
             )
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = c.detail.orEmpty(),
+                color = Color.LightGray,
+                fontSize = 12.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            // 체크리스트: 통과한 항목은 초록 점만, 고칠 항목만 이름을 같이 보여서 자리를 아낌
+            c.checks.forEach { item ->
+                Text(
+                    text = if (item.ok) "●" else "● " + item.label,
+                    color = if (item.ok) Good else Bad,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    modifier = Modifier.padding(start = 6.dp),
+                )
+            }
+            if (actionLabel != null) {
+                Text(
+                    text = actionLabel,
+                    color = Okay,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier
+                        .padding(start = 8.dp)
+                        .clickable(onClick = onAction),
+                )
+            }
         }
     }
 }
