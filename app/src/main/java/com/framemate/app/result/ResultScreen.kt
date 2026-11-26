@@ -1,5 +1,10 @@
 package com.framemate.app.result
 
+import android.media.ExifInterface
+import android.graphics.BitmapFactory
+import android.content.Context
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
 import com.framemate.app.ui.theme.FmColors
 import android.net.Uri
 import androidx.activity.compose.BackHandler
@@ -57,6 +62,10 @@ fun ResultScreen(
 
     BackHandler(onBack = onRetake)
 
+    // 찍힌 사진의 실제 비율 (미리보기가 화면에 맞춰 늘어나므로 폰마다 다를 수 있음)
+    val context = LocalContext.current
+    val aspect = remember(capturedUri) { readPhotoAspect(context, capturedUri) ?: CAMERA_ASPECT_RATIO }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -96,16 +105,16 @@ fun ResultScreen(
             contentAlignment = Alignment.Center,
         ) {
             when {
-                referenceUri == null -> LabeledPhoto(capturedUri, "내 사진")
+                referenceUri == null -> LabeledPhoto(capturedUri, "내 사진", aspect)
 
                 mode == CompareMode.SideBySide -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    LabeledPhoto(referenceUri, "참고 사진", Modifier.weight(1f))
-                    LabeledPhoto(capturedUri, "내 사진", Modifier.weight(1f))
+                    LabeledPhoto(referenceUri, "참고 사진", aspect, Modifier.weight(1f))
+                    LabeledPhoto(capturedUri, "내 사진", aspect, Modifier.weight(1f))
                 }
 
                 else -> Box(
                     modifier = Modifier
-                        .aspectRatio(CAMERA_ASPECT_RATIO)
+                        .aspectRatio(aspect, matchHeightConstraintsFirst = true)
                         .clip(RoundedCornerShape(12.dp)),
                 ) {
                     AsyncImage(
@@ -154,17 +163,31 @@ private fun ModeButton(label: String, selected: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun LabeledPhoto(uri: Uri, label: String, modifier: Modifier = Modifier) {
+private fun LabeledPhoto(uri: Uri, label: String, aspect: Float, modifier: Modifier = Modifier) {
     Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         AsyncImage(
             model = uri,
             contentDescription = label,
             contentScale = ContentScale.Crop,
             modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(CAMERA_ASPECT_RATIO)
+                .weight(1f, fill = false)
+                .aspectRatio(aspect, matchHeightConstraintsFirst = true)
                 .clip(RoundedCornerShape(12.dp)),
         )
         Text(label, color = FmColors.Fg, modifier = Modifier.padding(top = 6.dp))
     }
 }
+
+/** 사진 파일의 너비/높이 비율 (EXIF 회전 반영). 읽지 못하면 null. */
+private fun readPhotoAspect(context: Context, uri: Uri): Float? = runCatching {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+    val rotation = context.contentResolver.openInputStream(uri)?.use {
+        ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
+    } ?: ExifInterface.ORIENTATION_NORMAL
+    val (w, h) = bounds.outWidth to bounds.outHeight
+    if (w <= 0 || h <= 0) return@runCatching null
+    val swapped = rotation == ExifInterface.ORIENTATION_ROTATE_90 || rotation == ExifInterface.ORIENTATION_ROTATE_270 ||
+        rotation == ExifInterface.ORIENTATION_TRANSPOSE || rotation == ExifInterface.ORIENTATION_TRANSVERSE
+    if (swapped) h.toFloat() / w else w.toFloat() / h
+}.getOrNull()

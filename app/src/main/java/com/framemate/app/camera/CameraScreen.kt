@@ -33,7 +33,6 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -89,7 +88,7 @@ import kotlinx.coroutines.withContext
 import java.util.concurrent.Executors
 import kotlin.math.roundToInt
 
-/** 화면과 참고 사진 오버레이의 비율 (세로 2:3). CameraController가 미리보기 범위대로 사진을 잘라 저장하므로 화면 = 실제 사진. */
+/** 미리보기 크기를 재기 전 기본 비율 (세로 2:3). 실제로는 미리보기가 남는 공간을 다 쓰고, 참고 사진도 그 비율로 자른다. CameraController가 미리보기 범위대로 사진을 잘라 저장하므로 화면 = 실제 사진. */
 const val CAMERA_ASPECT_RATIO = 2f / 3f
 
 /** 참고 사진 겹치기 방식. 버튼을 누를 때마다 원본 → 윤곽선 → 흑백 순서로 바뀐다. */
@@ -178,12 +177,15 @@ fun CameraScreen(
         }
     }
 
-    // 참고 사진이 바뀌면 2:3으로 잘라서 분석 모듈에 전달
-    LaunchedEffect(referenceUri, analyzer) {
+    // 실제 미리보기 비율 (너비/높이). 화면 크기에 따라 정해지고, 참고 사진도 이 비율로 자른다.
+    var viewAspect by remember { mutableFloatStateOf(CAMERA_ASPECT_RATIO) }
+
+    // 참고 사진이 바뀌면 미리보기와 같은 비율로 잘라서 분석 모듈에 전달
+    LaunchedEffect(referenceUri, analyzer, viewAspect) {
         if (analyzer == null) return@LaunchedEffect
         analysisResult = null
         analyzer.setReference(null) // Invalidate the previous photo before decoding the next one.
-        val bitmap = referenceUri?.let { loadReferenceBitmap(context, it) }
+        val bitmap = referenceUri?.let { loadReferenceBitmap(context, it, aspect = viewAspect) }
         if (referenceUri != null && bitmap == null) {
             Toast.makeText(context, "참고 사진을 분석용으로 불러오지 못했어요.", Toast.LENGTH_SHORT).show()
         }
@@ -204,10 +206,10 @@ fun CameraScreen(
     // 겹치기 방식: 원본(기본) → 윤곽선 → 흑백 순서로 바뀜
     var overlayStyle by rememberSaveable { mutableStateOf(OverlayStyle.ORIGINAL) }
     var outlineBitmap by remember { mutableStateOf<Bitmap?>(null) }
-    LaunchedEffect(referenceUri) {
+    LaunchedEffect(referenceUri, viewAspect) {
         outlineBitmap = null
         val uri = referenceUri ?: return@LaunchedEffect
-        val bitmap = loadReferenceBitmap(context, uri) ?: return@LaunchedEffect
+        val bitmap = loadReferenceBitmap(context, uri, aspect = viewAspect) ?: return@LaunchedEffect
         outlineBitmap = makeReferenceOutline(bitmap)
     }
     var showGrid by rememberSaveable { mutableStateOf(true) }
@@ -280,7 +282,7 @@ fun CameraScreen(
     val score = if (showGuide) analysisResult?.score else null
 
     // ── 학습 카메라(정아람)와 같은 화면 구성 ──
-    // 위: 2:3 미리보기 (상단 바 · 오른쪽 칩 · 코칭 카드가 미리보기 위에 겹침)
+    // 위: 미리보기 (아래 조작부를 뺀 남는 공간 전부. 상단 바 · 오른쪽 칩 · 코칭 카드가 겹침)
     // 아래: 목표 탭 · 투명도 · [참고 사진] 셔터 [겹치기]
     Column(
         modifier = Modifier
@@ -293,8 +295,11 @@ fun CameraScreen(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .aspectRatio(CAMERA_ASPECT_RATIO)
-                .onSizeChanged { analyzer?.setViewport(it.width, it.height) },
+                .weight(1f)
+                .onSizeChanged {
+                    analyzer?.setViewport(it.width, it.height)
+                    if (it.width > 0 && it.height > 0) viewAspect = it.width.toFloat() / it.height
+                },
         ) {
             AndroidView(
                 factory = { ctx ->
@@ -393,13 +398,12 @@ fun CameraScreen(
             }
         }
 
-        // ── 하단 조작부 (학습 카메라와 같은 구성) ──
+        // ── 하단 조작부 (학습 카메라와 같은 구성, 필요한 높이만 차지) ──
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f)
                 .navigationBarsPadding()
-                .padding(bottom = 16.dp),
+                .padding(top = 4.dp, bottom = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {

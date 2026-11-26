@@ -1,8 +1,6 @@
 package com.framemate.app.learn
 
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
-import com.framemate.app.camera.CAMERA_ASPECT_RATIO
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -199,13 +197,13 @@ fun LearnCameraScreen(
             .background(FmColors.SurfaceBase)
             .statusBarsPadding(),
     ) {
-        // 따라 찍기 카메라와 같은 배치: 위에 2:3 미리보기, 남는 공간은 아래 조작부
+        // 따라 찍기 카메라와 같은 배치: 위에 미리보기(남는 공간 전부), 아래 조작부(필요한 높이만)
         Spacer(Modifier.height(8.dp))
-        // ── 미리보기 영역 (2:3 = 실제로 찍히는 사진 비율) ──
+        // ── 미리보기 영역 (사진은 화면에 보이는 범위대로 저장됨) ──
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .aspectRatio(CAMERA_ASPECT_RATIO)
+                .weight(1f)
                 .background(Brush.verticalGradient(listOf(Color(0xFF4A5862), Color(0xFF737A70), Color(0xFF4F4A3E)))),
         ) {
             if (granted) {
@@ -285,12 +283,10 @@ fun LearnCameraScreen(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f)
                 .background(FmColors.SurfaceBase)
                 .navigationBarsPadding()
-                .padding(bottom = 16.dp),
+                .padding(top = 4.dp, bottom = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
         ) {
             Row(
                 modifier = Modifier.height(48.dp),

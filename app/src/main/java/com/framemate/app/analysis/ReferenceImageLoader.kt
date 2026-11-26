@@ -23,6 +23,8 @@ suspend fun loadReferenceBitmap(
     context: Context,
     uri: Uri,
     maxSize: Int = 1024,
+    /** 자를 비율 (너비/높이). 실제 카메라 미리보기 비율을 넘기면 화면과 정확히 같게 잘린다. */
+    aspect: Float = CAMERA_ASPECT_RATIO,
 ): Bitmap? = withContext(Dispatchers.IO) {
     runCatching {
         val source = ImageDecoder.createSource(context.contentResolver, uri)
@@ -35,7 +37,7 @@ suspend fun loadReferenceBitmap(
                 decoder.setTargetSize((w * scale).roundToInt().coerceAtLeast(1), (h * scale).roundToInt().coerceAtLeast(1))
             }
         }
-        centerCrop(decoded, CAMERA_ASPECT_RATIO).also { if (it !== decoded) decoded.recycle() }
+        centerCrop(decoded, aspect).also { if (it !== decoded) decoded.recycle() }
     }.getOrNull()
 }
 
