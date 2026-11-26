@@ -1,5 +1,6 @@
 package com.framemate.app.result
 
+import com.framemate.app.ui.theme.FmColors
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -59,14 +60,14 @@ fun ResultScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black)
+            .background(FmColors.SurfaceBase)
             .systemBarsPadding()
             .padding(16.dp),
     ) {
-        Text("촬영 결과", color = Color.White, style = MaterialTheme.typography.titleLarge)
+        Text("촬영 결과", color = FmColors.Fg, style = MaterialTheme.typography.titleLarge)
         Text(
             "갤러리의 Pictures/FrameMate 폴더에 저장됐어요.",
-            color = Color.LightGray,
+            color = FmColors.Fg2,
             style = MaterialTheme.typography.bodyMedium,
         )
         if (score != null) {
@@ -127,7 +128,7 @@ fun ResultScreen(
 
         if (referenceUri != null && mode == CompareMode.Blend) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("참고", color = Color.White)
+                Text("참고", color = FmColors.Fg)
                 Slider(
                     value = blend,
                     onValueChange = { blend = it },
@@ -135,7 +136,7 @@ fun ResultScreen(
                         .weight(1f)
                         .padding(horizontal = 8.dp),
                 )
-                Text("내 사진", color = Color.White)
+                Text("내 사진", color = FmColors.Fg)
             }
         }
 
@@ -149,7 +150,7 @@ fun ResultScreen(
 @Composable
 private fun ModeButton(label: String, selected: Boolean, onClick: () -> Unit) {
     if (selected) Button(onClick = onClick) { Text(label) }
-    else OutlinedButton(onClick = onClick) { Text(label, color = Color.White) }
+    else OutlinedButton(onClick = onClick) { Text(label, color = FmColors.Fg) }
 }
 
 @Composable
@@ -164,6 +165,6 @@ private fun LabeledPhoto(uri: Uri, label: String, modifier: Modifier = Modifier)
                 .aspectRatio(CAMERA_ASPECT_RATIO)
                 .clip(RoundedCornerShape(12.dp)),
         )
-        Text(label, color = Color.White, modifier = Modifier.padding(top = 6.dp))
+        Text(label, color = FmColors.Fg, modifier = Modifier.padding(top = 6.dp))
     }
 }

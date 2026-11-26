@@ -1,5 +1,9 @@
 package com.framemate.app.camera
 
+import androidx.compose.material3.SliderDefaults
+import com.framemate.app.ui.theme.FmType
+import com.framemate.app.ui.theme.FmShape
+import com.framemate.app.ui.theme.FmColors
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -264,7 +268,7 @@ fun CameraScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black)
+            .background(FmColors.SurfaceBase)
             .systemBarsPadding(),
     ) {
         // 카메라는 위쪽에 붙이고, 남는 공간은 아래 조작부가 쓰도록
@@ -360,7 +364,7 @@ fun CameraScreen(
         if (autoCapture && analyzer != null) {
             Text(
                 text = "자동 촬영 켜짐 · 구도 ${AUTO_CAPTURE_SCORE}점 이상이면 자동으로 찍어요",
-                color = Color.LightGray,
+                color = FmColors.Fg3,
                 fontSize = 13.sp,
                 modifier = Modifier
                     .align(Alignment.CenterHorizontally)
@@ -383,7 +387,14 @@ fun CameraScreen(
                             goal = option
                             analyzer.setGoal(option)
                             analysisResult = null
-                        }) { Text(option.label, color = if (goal == option) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) }
+                        }) {
+                            Text(
+                                option.label,
+                                fontSize = 13.5.sp,
+                                fontWeight = if (goal == option) FontWeight.Bold else FontWeight.Normal,
+                                color = if (goal == option) FmColors.FocusText else FmColors.Fg3,
+                            )
+                        }
                     }
                 }
             }
@@ -391,7 +402,7 @@ fun CameraScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = "투명도 ${(overlayAlpha * 100).roundToInt()}%",
-                        color = Color.White,
+                        color = FmColors.Fg2,
                         modifier = Modifier.width(96.dp),
                     )
                     Slider(
@@ -399,6 +410,11 @@ fun CameraScreen(
                         onValueChange = { overlayAlpha = it },
                         valueRange = 0.2f..0.9f,
                         enabled = overlayVisible,
+                        colors = SliderDefaults.colors(
+                            thumbColor = FmColors.Fg,
+                            activeTrackColor = FmColors.Focus,
+                            inactiveTrackColor = FmColors.Track,
+                        ),
                         modifier = Modifier.weight(1f),
                     )
                 }
@@ -418,10 +434,11 @@ fun CameraScreen(
                     },
                     modifier = Modifier.width(110.dp),
                 ) {
-                    Text(if (referenceUri == null) "참고 사진" else "사진 변경", color = Color.White)
+                    Text(if (referenceUri == null) "참고 사진" else "사진 변경", color = FmColors.Fg, fontWeight = FontWeight.Bold)
                 }
 
                 ShutterButton(
+                    highlighted = (analysisResult?.score ?: 0) >= AUTO_CAPTURE_SCORE,
                     enabled = !isCapturing,
                     onClick = { capture() },
                 )
@@ -433,7 +450,8 @@ fun CameraScreen(
                 ) {
                     Text(
                         text = if (overlayVisible) "겹치기 끄기" else "겹치기 켜기",
-                        color = if (referenceUri != null) Color.White else Color.Gray,
+                        color = if (referenceUri != null) FmColors.Fg else FmColors.FgMuted,
+                        fontWeight = FontWeight.Bold,
                     )
                 }
             }
@@ -441,29 +459,38 @@ fun CameraScreen(
     }
 }
 
+/** 학습 카메라 칩과 같은 모양 (켜짐: 노랑, 꺼짐: 반투명 흰색) */
 @Composable
 private fun ToggleChip(label: String, on: Boolean, onClick: () -> Unit) {
     Text(
         text = label,
-        color = if (on) Color.Black else Color.White,
+        style = FmType.Chip,
+        color = FmColors.Fg,
+        fontWeight = if (on) FontWeight.Bold else FontWeight.Medium,
         modifier = Modifier
             .padding(start = 6.dp)
-            .clip(RoundedCornerShape(50))
-            .background(if (on) Color.White else Color.Black.copy(alpha = 0.5f))
+            .background(if (on) FmColors.Focus else FmColors.OverlayLight, FmShape)
+            .border(1.dp, FmColors.Border10, FmShape)
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 6.dp),
+            .padding(horizontal = 10.dp, vertical = 8.dp),
     )
 }
 
+/** 학습 카메라 셔터와 같은 모양. 구도가 기준 점수를 넘으면 테두리가 금색. */
 @Composable
-private fun ShutterButton(enabled: Boolean, onClick: () -> Unit) {
+private fun ShutterButton(highlighted: Boolean, enabled: Boolean, onClick: () -> Unit) {
     Box(
         modifier = Modifier
             .size(76.dp)
-            .border(4.dp, Color.White, CircleShape)
-            .padding(8.dp)
+            .border(4.dp, if (highlighted) FmColors.Gold else FmColors.Fg, CircleShape)
             .clip(CircleShape)
-            .background(if (enabled) Color.White else Color.Gray)
-            .clickable(enabled = enabled, onClick = onClick),
-    )
+            .clickable(enabled = enabled, onClickLabel = "촬영", onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            Modifier
+                .size(60.dp)
+                .background(if (enabled) FmColors.Fg else FmColors.FgMuted, CircleShape),
+        )
+    }
 }

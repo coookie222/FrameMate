@@ -5,13 +5,10 @@ import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
 import com.framemate.app.camera.ReferenceStore
 import com.framemate.app.photospot.PhotoSpotScreen
-import android.app.Activity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -22,8 +19,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
-import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
@@ -172,9 +167,8 @@ private fun AppNavHost(
         }
 
         composable(Routes.FOLLOW) {
-            DarkSystemBars()
-            // 따라 찍기 화면은 카메라 담당 화면(어두운 테마)을 그대로 쓴다
-            MaterialTheme(colorScheme = darkColorScheme()) { followFlow() }
+            // 따라 찍기도 학습 카메라와 같은 밝은 앱 테마를 쓴다
+            followFlow()
         }
     }
 }
@@ -238,19 +232,3 @@ private fun MainTabs(user: User, records: List<PracticeRecord>, nav: NavHostCont
 
 private fun androidx.navigation.NavBackStackEntry.goalArg(): LearningGoal =
     arguments?.getString("goal")?.let { runCatching { LearningGoal.valueOf(it) }.getOrNull() } ?: LearningGoal.PORTRAIT
-
-/** 검은 카메라 화면에서는 상태 표시줄 아이콘을 밝게, 나가면 다시 어둡게. */
-@Composable
-private fun DarkSystemBars() {
-    val view = LocalView.current
-    DisposableEffect(view) {
-        val window = (view.context as? Activity)?.window ?: return@DisposableEffect onDispose {}
-        val controller = WindowCompat.getInsetsController(window, view)
-        controller.isAppearanceLightStatusBars = false
-        controller.isAppearanceLightNavigationBars = false
-        onDispose {
-            controller.isAppearanceLightStatusBars = true
-            controller.isAppearanceLightNavigationBars = true
-        }
-    }
-}
