@@ -1,5 +1,13 @@
 package com.framemate.app.camera
 
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.camera.core.ImageCapture
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
+import com.framemate.app.ui.components.BarIconButton
+import com.framemate.app.R
 import androidx.compose.material3.SliderDefaults
 import com.framemate.app.ui.theme.FmType
 import com.framemate.app.ui.theme.FmShape
@@ -31,14 +39,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -265,16 +271,25 @@ fun CameraScreen(
         capture()
     }
 
+    // 플래시 (학습 카메라와 같은 상단 바 버튼)
+    var flashOn by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(flashOn) {
+        controller.imageCaptureFlashMode = if (flashOn) ImageCapture.FLASH_MODE_ON else ImageCapture.FLASH_MODE_OFF
+    }
+    val backDispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
+    val score = if (showGuide) analysisResult?.score else null
+
+    // ── 학습 카메라(정아람)와 같은 화면 구성 ──
+    // 위: 2:3 미리보기 (상단 바 · 오른쪽 칩 · 코칭 카드가 미리보기 위에 겹침)
+    // 아래: 목표 탭 · 투명도 · [참고 사진] 셔터 [겹치기]
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(FmColors.SurfaceBase)
-            .systemBarsPadding(),
+            .statusBarsPadding(),
     ) {
-        // 카메라는 위쪽에 붙이고, 남는 공간은 아래 조작부가 쓰도록
         Spacer(Modifier.height(8.dp))
 
-        // ── 카메라 영역 (미리보기 + 참고 사진 오버레이 + 가이드) ──
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -317,28 +332,45 @@ fun CameraScreen(
                 }
             }
 
+            // 격자 · 인물 모서리 · 코칭 카드
             guideOverlay(if (showGuide) analysisResult else null, showGrid, goal)
 
-            // 오른쪽 위: 격자 / 가이드 / 자동 촬영 켜기·끄기, 참고 사진 해제
+            // 상단 바: 닫기 · 구도 점수 · 격자 / 플래시
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(56.dp)
+                    .padding(horizontal = 8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                BarIconButton(R.drawable.ic_close, "닫기", { backDispatcher?.onBackPressed() })
+                CameraScoreBadge(score)
+                Row {
+                    BarIconButton(R.drawable.ic_grid, if (showGrid) "격자 끄기" else "격자 켜기", { showGrid = !showGrid },
+                        tint = if (showGrid) null else FmColors.Fg3)
+                    BarIconButton(R.drawable.ic_flash, if (flashOn) "플래시 끄기" else "플래시 켜기", { flashOn = !flashOn },
+                        tint = if (flashOn) FmColors.Gold else null)
+                }
+            }
+
+            // 오른쪽 칩 (학습 카메라 체크 칩 자리): 가이드 · 자동 · 겹치기 방식 · 참고 해제
             Column(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(8.dp),
+                    .padding(top = 60.dp, end = 12.dp),
                 horizontalAlignment = Alignment.End,
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Row {
-                    ToggleChip("격자", showGrid) { showGrid = !showGrid }
-                    if (analyzer != null) {
-                        ToggleChip("가이드", showGuide) { showGuide = !showGuide }
-                        ToggleChip("자동", autoCapture) { autoCapture = !autoCapture }
-                    }
+                if (analyzer != null) {
+                    ToggleChip("가이드", showGuide) { showGuide = !showGuide }
+                    ToggleChip("자동 촬영", autoCapture) { autoCapture = !autoCapture }
                 }
                 if (referenceUri != null) {
                     ToggleChip(overlayStyle.label, on = true) {
                         overlayStyle = overlayStyle.next()
                     }
-                    ToggleChip("참고 해제 ✕", on = false) {
+                    ToggleChip("참고 해제", on = false) {
                         scope.launch {
                             ReferenceStore.clear(context)
                             analyzer?.setReference(null)
@@ -361,49 +393,54 @@ fun CameraScreen(
             }
         }
 
-        if (autoCapture && analyzer != null) {
-            Text(
-                text = "자동 촬영 켜짐 · 구도 ${AUTO_CAPTURE_SCORE}점 이상이면 자동으로 찍어요",
-                color = FmColors.Fg3,
-                fontSize = 13.sp,
-                modifier = Modifier
-                    .align(Alignment.CenterHorizontally)
-                    .padding(top = 8.dp),
-            )
-        }
-
-        // ── 하단 조작부 ──
+        // ── 하단 조작부 (학습 카메라와 같은 구성) ──
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
-                .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 16.dp),
-            verticalArrangement = Arrangement.SpaceEvenly,
+                .navigationBarsPadding()
+                .padding(bottom = 16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
         ) {
+            // 목표 탭
             if (analyzer != null) {
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+                Row(
+                    modifier = Modifier
+                        .height(44.dp)
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(22.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     ShootingGoal.entries.forEach { option ->
-                        TextButton(onClick = {
-                            goal = option
-                            analyzer.setGoal(option)
-                            analysisResult = null
-                        }) {
-                            Text(
-                                option.label,
-                                fontSize = 13.5.sp,
-                                fontWeight = if (goal == option) FontWeight.Bold else FontWeight.Normal,
-                                color = if (goal == option) FmColors.FocusText else FmColors.Fg3,
-                            )
-                        }
+                        val selected = goal == option
+                        Text(
+                            option.label,
+                            fontSize = 13.5.sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                            color = if (selected) FmColors.FocusText else FmColors.Fg3,
+                            modifier = Modifier.clickable(enabled = !isCapturing) {
+                                if (!selected) {
+                                    goal = option
+                                    analyzer.setGoal(option)
+                                    analysisResult = null
+                                }
+                            },
+                        )
                     }
                 }
             }
+
+            // 참고 사진 투명도
             if (referenceUri != null) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 40.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     Text(
                         text = "투명도 ${(overlayAlpha * 100).roundToInt()}%",
-                        color = FmColors.Fg2,
-                        modifier = Modifier.width(96.dp),
+                        style = FmType.Caption,
+                        modifier = Modifier.width(80.dp),
                     )
                     Slider(
                         value = overlayAlpha,
@@ -418,42 +455,67 @@ fun CameraScreen(
                         modifier = Modifier.weight(1f),
                     )
                 }
-                Spacer(Modifier.height(8.dp))
             }
 
+            // [참고 사진] 셔터 [겹치기] — 학습 카메라의 [지난 사진] 셔터 [후면 카메라] 자리
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceEvenly,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 40.dp, end = 40.dp, top = 6.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                TextButton(
-                    onClick = {
-                        pickReference.launch(
-                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                        )
-                    },
-                    modifier = Modifier.width(110.dp),
+                // 참고 사진 썸네일 (누르면 사진 고르기)
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .background(FmColors.ChipStrong, FmShape)
+                        .border(1.dp, FmColors.Border14, FmShape)
+                        .clip(FmShape)
+                        .clickable(onClickLabel = "참고 사진 고르기") {
+                            pickReference.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                            )
+                        },
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Text(if (referenceUri == null) "참고 사진" else "사진 변경", color = FmColors.Fg, fontWeight = FontWeight.Bold)
+                    if (referenceUri != null) {
+                        AsyncImage(
+                            model = referenceUri,
+                            contentDescription = "참고 사진 변경",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    } else {
+                        Text("참고\n사진", style = FmType.numeric(11f), color = FmColors.Fg3, textAlign = TextAlign.Center)
+                    }
                 }
 
                 ShutterButton(
-                    highlighted = (analysisResult?.score ?: 0) >= AUTO_CAPTURE_SCORE,
+                    highlighted = (score ?: 0) >= AUTO_CAPTURE_SCORE,
                     enabled = !isCapturing,
                     onClick = { capture() },
                 )
 
-                TextButton(
-                    onClick = { overlayVisible = !overlayVisible },
-                    enabled = referenceUri != null,
-                    modifier = Modifier.width(110.dp),
-                ) {
-                    Text(
-                        text = if (overlayVisible) "겹치기 끄기" else "겹치기 켜기",
-                        color = if (referenceUri != null) FmColors.Fg else FmColors.FgMuted,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
+                // 겹치기 켜기/끄기
+                Text(
+                    text = if (overlayVisible) "겹치기\n끄기" else "겹치기\n켜기",
+                    style = FmType.numeric(11f),
+                    color = if (referenceUri != null) FmColors.Fg3 else FmColors.FgMuted,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clickable(enabled = referenceUri != null) { overlayVisible = !overlayVisible }
+                        .wrapContentHeight(),
+                )
+            }
+
+            if (autoCapture && analyzer != null) {
+                Text(
+                    text = "자동 촬영 켜짐 · 구도 ${AUTO_CAPTURE_SCORE}점 이상이면 자동으로 찍어요",
+                    style = FmType.Caption,
+                    modifier = Modifier.padding(top = 6.dp),
+                )
             }
         }
     }

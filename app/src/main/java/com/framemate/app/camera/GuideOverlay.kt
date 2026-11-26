@@ -64,7 +64,7 @@ fun scoreColor(score: Int): Color = when {
 /**
  * 카메라 영역(2:3) 위에 그리는 기본 가이드.
  * - 삼분할 격자, 목표 위치(점선), 현재 인물 위치(실선)
- * - 왼쪽 위 구도 점수 배지
+ * - (구도 점수 배지는 상단 바 가운데, CameraScreen)
  * - 아래쪽 코칭 카드
  *
  * 코칭 카드 디자인은 UI 담당(정아람)이 [CameraScreen]의 guideOverlay로 교체할 수 있다.
@@ -88,10 +88,7 @@ fun BoxScope.DefaultGuideOverlay(
 
     if (result == null) return
 
-    // ── 점수 배지 ──
-    result.score?.let { score ->
-        CameraScoreBadge(score, Modifier.align(Alignment.TopStart).padding(12.dp))
-    }
+    // 점수 배지는 학습 카메라처럼 상단 바 가운데에 있다 (CameraScreen)
 
     // ── 코칭 카드: 체크리스트 + 행동 안내 + 숫자 ──
     var praiseIndex by remember { mutableIntStateOf(0) }
