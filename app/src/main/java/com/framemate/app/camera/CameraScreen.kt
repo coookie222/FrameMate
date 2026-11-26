@@ -83,8 +83,8 @@ import kotlinx.coroutines.withContext
 import java.util.concurrent.Executors
 import kotlin.math.roundToInt
 
-/** 화면과 참고 사진 오버레이의 비율. 분석 좌표는 실제 PreviewView 변환으로 보정한다. */
-const val CAMERA_ASPECT_RATIO = 3f / 4f
+/** 화면과 참고 사진 오버레이의 비율 (세로 2:3). CameraController가 미리보기 범위대로 사진을 잘라 저장하므로 화면 = 실제 사진. */
+const val CAMERA_ASPECT_RATIO = 2f / 3f
 
 /** 참고 사진 겹치기 방식. 버튼을 누를 때마다 원본 → 윤곽선 → 흑백 순서로 바뀐다. */
 enum class OverlayStyle(val label: String) {
@@ -116,7 +116,7 @@ private const val AUTO_CAPTURE_STEP_MS = 300L
  * @param onReferenceSelected 새 참고 사진(앱 폴더 복사본) Uri. 해제하면 null.
  * @param analyzer 구도 분석 모듈. null이면 분석 없이 카메라만 동작.
  * @param onPhotoCaptured 저장된 사진 Uri와 **셔터를 누른 순간의 구도 점수**(없으면 null).
- * @param guideOverlay 카메라 영역(3:4) 위에 그릴 가이드. UI 담당이 교체 가능.
+ * @param guideOverlay 카메라 영역(2:3) 위에 그릴 가이드. UI 담당이 교체 가능.
  */
 @Composable
 fun CameraScreen(
@@ -172,7 +172,7 @@ fun CameraScreen(
         }
     }
 
-    // 참고 사진이 바뀌면 3:4로 잘라서 분석 모듈에 전달
+    // 참고 사진이 바뀌면 2:3으로 잘라서 분석 모듈에 전달
     LaunchedEffect(referenceUri, analyzer) {
         if (analyzer == null) return@LaunchedEffect
         analysisResult = null

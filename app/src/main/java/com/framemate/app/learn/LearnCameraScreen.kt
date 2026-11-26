@@ -199,9 +199,9 @@ fun LearnCameraScreen(
             .background(FmColors.SurfaceBase)
             .statusBarsPadding(),
     ) {
-        // 따라 찍기 카메라와 같은 배치: 위에 3:4 미리보기, 남는 공간은 아래 조작부
+        // 따라 찍기 카메라와 같은 배치: 위에 2:3 미리보기, 남는 공간은 아래 조작부
         Spacer(Modifier.height(8.dp))
-        // ── 미리보기 영역 (3:4 = 실제로 찍히는 사진 비율) ──
+        // ── 미리보기 영역 (2:3 = 실제로 찍히는 사진 비율) ──
         Box(
             modifier = Modifier
                 .fillMaxWidth()

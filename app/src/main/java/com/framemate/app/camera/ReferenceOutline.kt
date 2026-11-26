@@ -12,7 +12,7 @@ import kotlin.math.min
  * 사진을 통째로 겹치면 카메라 화면이 탁해지지만, 윤곽선만 겹치면
  * 실제 화면은 또렷하게 보이고 인물·배경의 모양만 따라 맞출 수 있다.
  *
- * @param source 3:4로 잘린 참고 사진 ([com.framemate.app.analysis.loadReferenceBitmap] 결과)
+ * @param source 2:3으로 잘린 참고 사진 ([com.framemate.app.analysis.loadReferenceBitmap] 결과)
  * @param threshold 이 값보다 밝기 변화가 큰 곳만 선으로 남김. 높일수록 선이 줄어듦.
  */
 suspend fun makeReferenceOutline(
