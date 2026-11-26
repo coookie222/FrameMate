@@ -10,11 +10,11 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageCapture
+import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageCaptureException
 import androidx.camera.view.CameraController
 import androidx.camera.view.LifecycleCameraController
 import androidx.camera.view.PreviewView
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -48,8 +48,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -61,15 +62,14 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.framemate.app.R
 import com.framemate.app.analysis.CompositionAnalyzer
-import com.framemate.app.camera.FrameAnalyzer
 import com.framemate.app.data.PracticeRecord
 import com.framemate.app.home.PhotoThumbnail
 import com.framemate.app.ui.components.BarIconButton
 import com.framemate.app.ui.theme.FmColors
 import com.framemate.app.ui.theme.FmShape
 import com.framemate.app.ui.theme.FmType
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Locale
@@ -101,6 +101,7 @@ fun LearnCameraScreen(
     fun hasPermission() = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
         PackageManager.PERMISSION_GRANTED
     var granted by remember { mutableStateOf(hasPermission()) }
+    var resumed by remember(lifecycleOwner) { mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
     var denied by rememberSaveable { mutableStateOf(false) }
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         granted = it
@@ -112,72 +113,75 @@ fun LearnCameraScreen(
     // 설정에서 권한을 켜고 돌아오면 바로 시작
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME && hasPermission()) {
-                granted = true
-                denied = false
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> {
+                    granted = hasPermission()
+                    denied = !granted
+                    resumed = true
+                }
+                Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> resumed = false
+                else -> Unit
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    // ── 코칭 상태 ──
-    val stabilizer = remember { CoachingStabilizer() }
-    var subject by remember { mutableStateOf<SubjectBox?>(null) }
-    var coaching by remember { mutableStateOf<Coaching>(Coaching.Searching) }
+    // ── 코칭 상태: 화면/리포트는 동일한 최신 분석 결과를 사용 ──
+    var frame by remember { mutableStateOf(LearningFrame()) }
+    val subject = frame.subject
+    val coaching = frame.coaching
     val currentGoal by rememberUpdatedState(goal)
-    LaunchedEffect(goal) {
-        stabilizer.reset()
-        coaching = Coaching.Searching
-    }
+    var session by remember { mutableStateOf<LearningAnalysisSession?>(null) }
+    var viewport by remember { mutableStateOf(IntSize.Zero) }
 
     var flashOn by rememberSaveable { mutableStateOf(false) }
     var showGrid by rememberSaveable { mutableStateOf(true) }
-    var frontCamera by rememberSaveable { mutableStateOf(false) }
     var capturing by remember { mutableStateOf(false) }
 
     val controller = remember {
         LifecycleCameraController(context).apply {
+            cameraSelector = CameraSelector.DEFAULT_BACK_CAMERA
             setEnabledUseCases(CameraController.IMAGE_CAPTURE or CameraController.IMAGE_ANALYSIS)
+            setImageAnalysisBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
         }
-    }
-    LaunchedEffect(frontCamera) {
-        controller.cameraSelector =
-            if (frontCamera) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA
     }
     LaunchedEffect(flashOn) {
         controller.imageCaptureFlashMode = if (flashOn) ImageCapture.FLASH_MODE_ON else ImageCapture.FLASH_MODE_OFF
     }
-    // 학습 모드는 참고 사진 없이 분석
-    LaunchedEffect(analyzer) {
-        withContext(Dispatchers.Default) { analyzer.setReference(null) }
-    }
-    if (granted) {
-        val analysisExecutor = remember { Executors.newSingleThreadExecutor() }
-        DisposableEffect(lifecycleOwner, analyzer) {
-            val mainExecutor = ContextCompat.getMainExecutor(context)
-            controller.setImageAnalysisAnalyzer(
-                analysisExecutor,
-                FrameAnalyzer(analyzer) { result ->
-                    mainExecutor.execute {
-                        val box = result.subjectBox
-                            ?.takeIf { result.personDetected }
-                            ?.let { SubjectBox(it.left, it.top, it.right, it.bottom) }
-                        subject = smooth(subject, box)
-                        coaching = stabilizer.update(
-                            LearningCoach.evaluate(currentGoal, subject),
-                            System.currentTimeMillis(),
-                        )
-                    }
-                },
-            )
-            controller.bindToLifecycle(lifecycleOwner)
-            onDispose {
-                controller.clearImageAnalysisAnalyzer()
-                controller.unbind()
-            }
+    DisposableEffect(lifecycleOwner, analyzer, granted, resumed) {
+        if (!granted || !resumed) return@DisposableEffect onDispose { }
+        val executor = Executors.newSingleThreadExecutor()
+        val binding = LearningAnalysisSession(analyzer, currentGoal, ContextCompat.getMainExecutor(context)) {
+            frame = it
         }
-        DisposableEffect(Unit) { onDispose { analysisExecutor.shutdown() } }
+        binding.setViewport(viewport.width, viewport.height)
+        session = binding
+        controller.setImageAnalysisAnalyzer(executor, binding)
+        try {
+            controller.bindToLifecycle(lifecycleOwner)
+        } catch (_: Exception) {
+            binding.close()
+            session = null
+            frame = LearningFrame()
+            controller.clearImageAnalysisAnalyzer()
+            controller.unbind()
+            Toast.makeText(context, "카메라를 시작하지 못했어요. 권한을 확인한 뒤 다시 열어 주세요.", Toast.LENGTH_LONG).show()
+        }
+        onDispose {
+            binding.close()
+            session = null
+            frame = LearningFrame()
+            controller.clearImageAnalysisAnalyzer()
+            controller.unbind()
+            executor.shutdown()
+        }
+    }
+    LaunchedEffect(session) {
+        while (isActive && session != null) {
+            delay(250)
+            session?.snapshot() // Clear stale scores even if the camera stops producing frames.
+        }
     }
 
     val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
@@ -203,7 +207,10 @@ fun LearnCameraScreen(
                             this.controller = controller
                         }
                     },
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.fillMaxSize().onSizeChanged {
+                        viewport = it
+                        session?.setViewport(it.width, it.height)
+                    },
                 )
                 LearnOverlay(goal, coaching, subject, showGrid, measureTop = topInset + 56.dp)
             }
@@ -282,7 +289,13 @@ fun LearnCameraScreen(
                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
                             color = if (selected) FmColors.FocusText else FmColors.Fg3,
                         ),
-                        modifier = Modifier.clickable { goal = g },
+                        modifier = Modifier.clickable(enabled = !capturing) {
+                            if (goal != g) {
+                                goal = g
+                                frame = LearningFrame()
+                                session?.setGoal(g)
+                            }
+                        },
                     )
                 }
             }
@@ -302,36 +315,37 @@ fun LearnCameraScreen(
                 )
                 Shutter(
                     highlighted = evaluated?.success == true,
-                    enabled = granted && !capturing,
+                    enabled = granted && resumed && session != null && !capturing,
                     onClick = {
                         capturing = true
-                        val atShutter = coaching
+                        val captureSession = session
+                        val atShutter = captureSession?.snapshot()?.coaching ?: Coaching.Searching
                         val shotGoal = goal
                         capturePhoto(
                             context = context,
                             controller = controller,
-                            mirrored = frontCamera,
+                            mirrored = false,
                             onSaved = { file ->
                                 capturing = false
-                                onCaptured(shotGoal, atShutter, file)
+                                if (session === captureSession && captureSession != null) {
+                                    onCaptured(shotGoal, atShutter, file)
+                                }
                             },
                             onError = { e ->
                                 capturing = false
-                                Toast.makeText(context, "촬영에 실패했어요: ${e.message}", Toast.LENGTH_SHORT).show()
+                                if (session === captureSession) {
+                                    Toast.makeText(context, "촬영에 실패했어요: ${e.message}", Toast.LENGTH_SHORT).show()
+                                }
                             },
                         )
                     },
                 )
-                Box(
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(CircleShape)
-                        .background(FmColors.SurfaceRaised)
-                        .clickable(enabled = granted) { frontCamera = !frontCamera },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Image(painterResource(R.drawable.ic_switch_camera), contentDescription = "카메라 전환")
-                }
+                Text(
+                    "후면\n카메라",
+                    style = FmType.numeric(11f),
+                    color = FmColors.Fg3,
+                    modifier = Modifier.size(48.dp),
+                )
             }
         }
     }
@@ -383,18 +397,6 @@ private fun Shutter(highlighted: Boolean, enabled: Boolean, onClick: () -> Unit)
                 .background(if (enabled) FmColors.Fg else FmColors.FgMuted, CircleShape),
         )
     }
-}
-
-/** 프레임마다 흔들리는 인물 영역을 부드럽게 (지수 이동 평균). */
-private fun smooth(previous: SubjectBox?, next: SubjectBox?, t: Float = 0.4f): SubjectBox? {
-    if (next == null || previous == null) return next
-    fun lerp(a: Float, b: Float) = a + (b - a) * t
-    return SubjectBox(
-        lerp(previous.left, next.left),
-        lerp(previous.top, next.top),
-        lerp(previous.right, next.right),
-        lerp(previous.bottom, next.bottom),
-    )
 }
 
 /** 학습 사진을 앱 내부 저장소(files/learning)에 저장한다. */

@@ -67,5 +67,4 @@ dependencies {
     // 이미지 표시 (참고 사진 / 촬영 결과)
     implementation("io.coil-kt:coil-compose:2.7.0")
 
-    testImplementation("junit:junit:4.13.2")
 }

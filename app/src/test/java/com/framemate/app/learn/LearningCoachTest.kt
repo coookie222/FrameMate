@@ -96,24 +96,70 @@ class LearningCoachTest {
     }
 
     @Test
-    fun `안정화 - 새 항목이 잠깐 나타나면 바꾸지 않고 오래 유지되면 바꾼다`() {
-        val stabilizer = CoachingStabilizer(holdMs = 700, lostMs = 800)
-        val headroom = LearningCoach.evaluate(LearningGoal.PORTRAIT, SubjectBox(0.35f, 0.28f, 0.65f, 0.80f))
-        val size = LearningCoach.evaluate(LearningGoal.PORTRAIT, SubjectBox(0.40f, 0.10f, 0.60f, 0.32f))
-
-        assertSame(headroom, stabilizer.update(headroom, 0))
-        assertSame(headroom, stabilizer.update(size, 100))
-        assertSame(headroom, stabilizer.update(size, 500))
-        assertSame(size, stabilizer.update(size, 800))
+    fun `안정화는 항목만 유지하고 현재 점수와 측정값은 즉시 반영`() {
+        val stabilizer = CoachingStabilizer(holdMs = 700)
+        val first = evaluated(LearningGoal.PORTRAIT, SubjectBox(.35f,.28f,.65f,.80f))
+        val next = evaluated(LearningGoal.PORTRAIT, SubjectBox(.4f,.18f,.6f,.40f))
+        assertEquals(CheckKind.HEADROOM, first.primary?.kind)
+        assertEquals(CheckKind.SIZE, next.primary?.kind)
+        stabilizer.update(first, 0)
+        val held = stabilizer.update(next, 100) as Coaching.Evaluated
+        assertEquals(CheckKind.HEADROOM, held.primary?.kind)
+        assertEquals(next.score, held.score)
+        assertEquals(next.checks, held.checks)
+        assertEquals(.18f, held.primary!!.value, .001f)
+        assertEquals(CheckKind.SIZE, (stabilizer.update(next, 800) as Coaching.Evaluated).primary?.kind)
     }
 
     @Test
-    fun `안정화 - 인물이 잠깐 사라져도 바로 탐색으로 바꾸지 않는다`() {
-        val stabilizer = CoachingStabilizer(holdMs = 700, lostMs = 800)
-        val ok = LearningCoach.evaluate(LearningGoal.PORTRAIT, SubjectBox(0.35f, 0.12f, 0.65f, 0.64f))
+    fun `인식 실패와 성공 취소는 이전 고득점을 유지하지 않는다`() {
+        val stabilizer = CoachingStabilizer()
+        val ok = evaluated(LearningGoal.PORTRAIT, SubjectBox(.35f,.12f,.65f,.64f))
+        val bad = evaluated(LearningGoal.PORTRAIT, SubjectBox(.05f,.12f,.35f,.64f))
         stabilizer.update(ok, 0)
-        assertSame(ok, stabilizer.update(Coaching.Searching, 300))
-        assertSame(Coaching.Searching, stabilizer.update(Coaching.Searching, 900))
+        assertEquals(bad, stabilizer.update(bad, 10))
+        assertSame(Coaching.Searching, stabilizer.update(Coaching.Searching, 20))
+        assertEquals(ok, stabilizer.update(ok, 30))
+    }
+
+    @Test
+    fun `손끝 대신 별도 머리 여백을 평가한다`() {
+        val result = evaluated(LearningGoal.PORTRAIT, SubjectBox(.35f,.02f,.65f,.54f,headroom=.12f))
+        val headroom = result.checks.single { it.kind == CheckKind.HEADROOM }
+        assertTrue(headroom.ok)
+        assertEquals(.12f,headroom.value,.0001f)
+    }
+
+    @Test
+    fun `체크리스트가 실패하면 성공 점수에 도달하지 않는다`() {
+        for (x in listOf(.1f,.3f,.42f,.5f,.58f,.7f,.9f)) {
+            val result = evaluated(LearningGoal.PORTRAIT, SubjectBox(x-.05f,.12f,x+.05f,.64f))
+            assertEquals(result.success, result.score >= 85)
+        }
+        val slightlyTooHigh = evaluated(LearningGoal.PORTRAIT, SubjectBox(.35f,.151f,.65f,.671f))
+        assertFalse(slightlyTooHigh.success)
+        assertTrue(slightlyTooHigh.score < 85)
+    }
+
+    @Test
+    fun `삼분할 점수는 세로 위치나 시선 추정에 의존하지 않는다`() {
+        val goal = LearningGoal.THIRDS
+        val upper = evaluated(goal, SubjectBox(.60f,.02f,.733f,.30f))
+        val lower = evaluated(goal, SubjectBox(.60f,.70f,.733f,.98f))
+        assertEquals(upper.score, lower.score)
+        assertEquals(listOf(CheckKind.THIRDS_LINE), upper.checks.map { it.kind })
+        assertFalse(goal.kinds.contains(CheckKind.LEAD_ROOM))
+    }
+
+    @Test
+    fun `비정상 좌표와 크기가 없는 영역은 점수를 만들지 않는다`() {
+        for (box in listOf(
+            SubjectBox(Float.NaN,.1f,.6f,.7f),
+            SubjectBox(.5f,.1f,.4f,.7f),
+            SubjectBox(.3f,.1f,.6f,.7f,headroom=Float.POSITIVE_INFINITY),
+            SubjectBox(-.5f,.1f,-.1f,.7f),
+            SubjectBox(.3f,.1f,.6f,.7f,headroom=.8f),
+        )) assertSame(Coaching.Searching, LearningCoach.evaluate(LearningGoal.PORTRAIT,box))
     }
 
     @Test
@@ -130,5 +176,15 @@ class LearningCoachTest {
         val result = evaluated(LearningGoal.PORTRAIT, SubjectBox(0.35f, 0.12f, 0.65f, 0.64f))
         assertNull(result.primary)
         assertEquals(0, result.remainingTips)
+    }
+
+    @Test
+    fun `삼분할선에 가까워질수록 점수가 높고 선 위는 100점`() {
+        val x = 1f / 3
+        val scores = listOf(.08f,.04f,.02f,0f).map { offset ->
+            evaluated(LearningGoal.THIRDS, SubjectBox(x+offset-.05f,.2f,x+offset+.05f,.7f)).score
+        }
+        assertEquals(scores.sorted(), scores)
+        assertEquals(100,scores.last())
     }
 }
