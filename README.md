@@ -55,7 +55,19 @@ camera/
   `CameraScreen(guideOverlay = { result, showGrid -> 내 컴포저블(result) })`로 교체.
   `CompositionResult`의 `score`, `tips`, `personDetected`를 쓰면 됨
 - **김승완 (포토스팟):** `referenceUri`에 포토스팟 이미지 Uri를 넣어주면 바로 따라 찍기 시작.
-  Firebase Storage 이미지(https URL)를 쓰려면 먼저 기기에 내려받아 Uri로 넘기는 처리 필요
+  Firebase Storage의 HTTPS 다운로드 URL은 `cacheReferencePhoto(context, imageUrl)`로 앱 캐시에 저장한 뒤 받은 Uri를 `referenceUri`에 넘기면 됨
+
+```kotlin
+val referenceUri = cacheReferencePhoto(context, spot.imageUrl)
+if (referenceUri != null) {
+    // CameraScreen(referenceUri = referenceUri, ...)
+}
+```
+
+이 함수는 HTTPS 이미지 URL만 허용하고, 12 MB 이하 이미지 파일을 앱 캐시에 저장합니다.
+앱 캐시를 공유할 수 있도록 `FileProvider`가 반환한 `content://` Uri를 사용합니다.
+
+포토스팟 첫 화면에서는 갤러리 사진으로 포토스팟을 추가·조회·삭제하고, 선택한 사진을 따라 찍기 카메라로 전달합니다. 현재 목록은 Firebase 프로젝트 설정이 저장소에 없는 상태에서도 실행되도록 로컬 SharedPreferences에 보관합니다. Firestore 연동은 Firebase 설정 파일과 팀 프로젝트 구성이 준비되면 저장소 구현을 교체하는 후속 작업입니다.
 
 ## 안정성 개선 + 자동 촬영
 - **카메라 권한:** "다시 묻지 않음"으로 거절하면 **설정 열기** 버튼 표시.

@@ -1,37 +1,49 @@
-# GitHub 작업 흐름
+# GitHub 협업 규칙
 
-1. Issues → New issue에서 Feat/Fix/Docs/Build/Test/Perf/Refactor/Exp/Chore를 고릅니다.
-2. 목적·할 일·완료 기준을 적고, 관련 작업을 링크합니다. 실명이나 다른 프로젝트의 Jira 번호는 요구하지 않습니다.
-3. 작업 브랜치에서 구현한 뒤 main 대상 PR을 만듭니다. `Closes #번호`를 적으면 머지 시 이슈가 닫힙니다.
-4. PR의 **Checks → Android checks**에서 빌드·단위 테스트·Lint 결과를 확인합니다.
-   실행 상세의 Artifacts에서 보고서와 디버그 APK를 내려받을 수 있습니다(7일 보관).
-5. CodeRabbit 리뷰를 확인하고, 실제 기기 검증이 필요한 변경은 기기와 결과를 PR에 기록합니다.
+4명 Android·Kotlin 팀 프로젝트의 기본 작업 흐름입니다. `main`은 항상 실행 가능한 상태로 유지하고, 직접 커밋하지 않습니다. 모든 변경은 작업 브랜치에서 PR로 올립니다.
 
-단위 테스트 소스가 없는 브랜치는 `NO-SOURCE`가 될 수 있습니다. CI 요약에 테스트 개수를 표시하며,
-보고서가 없으면 경고합니다. 이를 테스트 통과로 기록하지 않습니다.
+## 브랜치
 
-## CodeRabbit 연결 (저장소 소유자)
+이슈 하나당 브랜치 하나를 만듭니다. 설명은 영어 소문자와 하이픈으로 쓰고, 브랜치 이름은 아래 형식을 사용합니다.
 
-`.coderabbit.yaml`은 한국어 리뷰, PR 및 추가 커밋 자동 리뷰, Draft PR 리뷰를 켭니다.
-설정 파일만으로 GitHub App이 설치되지는 않습니다.
+```text
+종류/이슈번호-짧은-영어-설명
+```
 
-1. [CodeRabbit GitHub App](https://github.com/apps/coderabbitai)에서 Install 또는 Configure를 엽니다.
-2. 저장소 소유 계정을 선택하고 **Only select repositories → FrameMate**에 접근을 허용합니다.
-3. [CodeRabbit 저장소 설정](https://app.coderabbit.ai/settings/repositories)에서 FrameMate가 활성화되어 있는지 확인합니다.
-4. 설정 PR을 main에 머지한 뒤 새 PR을 열거나 기존 PR에 `@coderabbitai full review`를 남깁니다.
-5. PR에 CodeRabbit 리뷰와 상태 검사가 실제로 생성되는지 확인합니다.
+종류는 `feat`(기능), `fix`(버그), `refactor`(동작을 유지하는 구조 정리), `chore`(설정·빌드·의존성), `docs`(문서), `design`(UI·리소스만)입니다.
 
-현재 설정은 AI 리뷰가 팀원의 승인을 대신하지 않도록 자동 변경 요청 승인을 사용하지 않습니다.
-앱 설치, 비공개 저장소 이용 가능 여부·좌석은 소유 계정의 설정을 확인해야 합니다.
-[공식 설치 안내](https://docs.coderabbit.ai/getting-started/quickstart)와
-[설정 명세](https://docs.coderabbit.ai/reference/configuration)를 참고하세요.
+예: `feat/12-login-screen`, `fix/18-crash-on-rotate`, `chore/6-github-conventions`
 
-## 필수 검사로 강제하려면 (저장소 관리자)
+## 커밋과 PR
 
-Settings → Rules → Rulesets 또는 Branches에서 main 보호 규칙을 설정합니다.
-- PR을 통한 변경 및 팀원 승인 1명
-- 실제 실행이 완료된 `Android checks` 상태 검사 필수
-- CodeRabbit 연결 후 실제 체크 이름을 확인하고 필요하면 추가
+커밋 메시지는 `[#이슈번호] 종류: 한 일` 형식으로 작성합니다.
 
-연결되지 않은 검사 이름을 미리 필수로 추가하면 PR이 계속 대기하므로 실제 체크를 먼저 확인합니다.
-비공개 저장소의 보호 규칙 제공 여부는 GitHub 요금제에 따라 다릅니다.
+```text
+[#12] feat: 로그인 화면 입력칸과 버튼 배치
+```
+
+PR은 `main`을 대상으로 열고, 본문에 `Closes #이슈번호`를 적습니다. 팀원 한 명이 리뷰하고 Android 빌드·검사 결과를 확인한 뒤 **Squash and merge**로 합칩니다. 머지 후 작업 브랜치는 삭제합니다. PR 제목도 커밋 메시지 형식으로 작성하면 스쿼시 커밋을 정리하기 쉽습니다.
+
+## 충돌 해결
+
+작업 브랜치에서 변경 내용을 커밋한 다음 `main`을 병합합니다.
+
+```bash
+git fetch origin
+git switch feat/12-login-screen
+git merge origin/main
+# 충돌 파일을 열어 수정한 뒤
+git add <해결한-파일>
+git commit
+git push
+```
+
+PR로 돌아가 검사와 리뷰를 다시 확인합니다.
+
+## 팀원 안내문
+
+> 작업 전에 이슈를 만들고 `feat/12-login-screen` 형식으로 브랜치를 만들어 주세요. 커밋은 `[#12] feat: 작업 내용` 형식으로 작성하고, `Closes #12`를 적어 main 대상 PR을 올립니다. 팀원 한 명이 리뷰하고 빌드 결과를 확인한 뒤 Squash and merge로 합치고, 머지 후 작업 브랜치를 삭제합니다. 충돌이 나면 작업 브랜치에서 `git fetch origin` → `git merge origin/main` → 충돌 수정 및 `git add` → `git commit` → `git push` 순서로 해결합니다.
+
+## 자동 검사
+
+PR의 **Checks → Android checks**에서 빌드·단위 테스트·Lint 결과를 확인합니다. 테스트 코드가 없는 경우 `NO-SOURCE`는 테스트가 실행되지 않은 상태입니다. 실제 기기 확인이 필요한 변경은 PR에 기기와 확인 결과를 적습니다. CodeRabbit 리뷰가 연결된 경우 지적 사항도 확인합니다.
