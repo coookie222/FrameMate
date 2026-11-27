@@ -99,6 +99,10 @@ fun PhotoSpotDetailScreen(
                 if (spot.referenceUri != null && spot.imageUrl == null) {
                     Text("이 기기에서만 보이는 사진이에요.", style = FmType.Caption)
                 }
+                // 라이선스(CC BY 등)에 따라 공유 사진의 출처를 함께 보여 준다.
+                if (spot.imageCredit.isNotBlank() && spot.imageUrl != null) {
+                    Text(spot.imageCredit, style = FmType.Caption)
+                }
             }
 
             Section("촬영 위치") {
