@@ -16,7 +16,26 @@ data class PhotoSpot(
     val referenceUri: Uri? = null,
     val imageUrl: String? = null,
     val createdBy: String = "",
-)
+    /** 촬영 위치. 둘 다 있어야 지도에 마커로 표시한다. */
+    val latitude: Double? = null,
+    val longitude: Double? = null,
+    /** 촬영 방향 안내 (예: 타워를 정면에 두고 북쪽을 바라보기) */
+    val direction: String = "",
+    /** 인물 배치 안내 (예: 인물은 왼쪽 1/3, 타워는 오른쪽) */
+    val placement: String = "",
+) {
+    val hasLocation: Boolean get() = latitude != null && longitude != null
+}
+
+/** 위도·경도 문자열을 검사한다. 둘 다 비었으면 위치 없음(null to null)으로 본다. */
+fun parseCoordinates(latText: String, lngText: String): Pair<Double?, Double?>? {
+    val lat = latText.trim()
+    val lng = lngText.trim()
+    if (lat.isEmpty() && lng.isEmpty()) return null to null
+    val latValue = lat.toDoubleOrNull()?.takeIf { it in -90.0..90.0 } ?: return null
+    val lngValue = lng.toDoubleOrNull()?.takeIf { it in -180.0..180.0 } ?: return null
+    return latValue to lngValue
+}
 
 /** Firestore stores shared metadata and HTTPS image URLs; picked photos stay on this device. */
 class PhotoSpotRepository(context: Context) {
@@ -36,8 +55,18 @@ class PhotoSpotRepository(context: Context) {
                 val url = doc.getString("imageUrl")?.takeIf { it.startsWith("https://") }
                 val uri = localImages.getString(doc.id, null)?.let(Uri::parse)
                     ?: legacySpots().firstOrNull { it.id == doc.id }?.referenceUri
-                PhotoSpot(doc.id, name, doc.getString("location").orEmpty(), uri, url,
-                    doc.getString("createdBy").orEmpty())
+                PhotoSpot(
+                    id = doc.id,
+                    name = name,
+                    location = doc.getString("location").orEmpty(),
+                    referenceUri = uri,
+                    imageUrl = url,
+                    createdBy = doc.getString("createdBy").orEmpty(),
+                    latitude = doc.getDouble("latitude"),
+                    longitude = doc.getDouble("longitude"),
+                    direction = doc.getString("direction").orEmpty(),
+                    placement = doc.getString("placement").orEmpty(),
+                )
             }
             val remoteIds = remote.mapTo(mutableSetOf()) { it.id }
             onData(remote + legacySpots().filterNot { it.id in remoteIds })
@@ -45,8 +74,15 @@ class PhotoSpotRepository(context: Context) {
 
     fun save(spot: PhotoSpot, userId: String, onSuccess: () -> Unit, onError: (Exception) -> Unit) {
         val url = spot.imageUrl?.trim()?.takeIf(String::isNotBlank)
-        val data = mapOf("name" to spot.name, "location" to spot.location,
-            "imageUrl" to (url ?: ""))
+        val data = mapOf(
+            "name" to spot.name,
+            "location" to spot.location,
+            "imageUrl" to (url ?: ""),
+            "latitude" to spot.latitude,
+            "longitude" to spot.longitude,
+            "direction" to spot.direction,
+            "placement" to spot.placement,
+        )
         val task = if (spot.createdBy.isNotBlank()) {
             if (spot.createdBy != userId) {
                 onError(IllegalAccessException("다른 사용자의 포토스팟은 수정할 수 없어요."))
