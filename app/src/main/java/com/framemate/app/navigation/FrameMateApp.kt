@@ -77,7 +77,12 @@ fun FrameMateApp(
     analyzerFactory: () -> CompositionAnalyzer = { DemoCompositionAnalyzer() },
 ) {
     val context = LocalContext.current.applicationContext
-    val practice = remember { PracticeRepository(context) }
+    // 계정이 바뀌면 저장소(캐시·Firestore 경로)도 새로 만들어 이전 사용자 기록이 보이지 않게 한다.
+    val practice = remember(userId) { PracticeRepository(context, userId) }
+    DisposableEffect(practice) {
+        val registration = practice.start()
+        onDispose { registration.remove() }
+    }
     val user = remember(userId, email) {
         User(
             email = email,
