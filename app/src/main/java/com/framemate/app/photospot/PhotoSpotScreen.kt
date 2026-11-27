@@ -6,6 +6,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.activity.compose.BackHandler
 import com.google.android.gms.maps.model.LatLng
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.text.KeyboardOptions
@@ -67,6 +69,7 @@ fun PhotoSpotScreen(
     var showEditor by remember { mutableStateOf(false) }
     var editingSpot by remember { mutableStateOf<PhotoSpot?>(null) }
     var pickedLocation by remember { mutableStateOf<LatLng?>(null) }
+    var detailId by rememberSaveable(userId) { mutableStateOf<String?>(null) }
     val listState = rememberLazyListState()
 
     DisposableEffect(repository) {
@@ -77,7 +80,51 @@ fun PhotoSpotScreen(
         onDispose { listener.remove() }
     }
 
-    Column(
+    fun startFollowing(spot: PhotoSpot) {
+        val uri = spot.referenceUri
+        if (uri != null) {
+            onStartFollowing(uri)
+            return
+        }
+        val url = spot.imageUrl.orEmpty()
+        loadingImageId = spot.id
+        message = null
+        scope.launch {
+            val cached = cacheReferencePhoto(context, url)
+            loadingImageId = null
+            if (cached != null) onStartFollowing(cached)
+            else message = "참고 사진을 내려받지 못했어요. 사진 주소와 인터넷 연결을 확인해 주세요."
+        }
+    }
+
+    fun deleteSpot(spot: PhotoSpot) {
+        if (busy) return
+        busy = true
+        message = null
+        repository.delete(spot, userId,
+            onSuccess = {
+                spots = spots.filterNot { it.id == spot.id }
+                if (detailId == spot.id) detailId = null
+                busy = false
+            },
+            onError = { message = firebaseErrorMessage(it); busy = false },
+        )
+    }
+
+    val detail = spots.firstOrNull { it.id == detailId }
+    if (detail != null) {
+        BackHandler { detailId = null }
+        PhotoSpotDetailScreen(
+            spot = detail,
+            canEdit = detail.createdBy.isBlank() || detail.createdBy == userId,
+            loadingImage = loadingImageId == detail.id,
+            message = message,
+            onBack = { detailId = null },
+            onUse = { startFollowing(detail) },
+            onEdit = { editingSpot = detail; pickedLocation = null; showEditor = true },
+            onDelete = { deleteSpot(detail) },
+        )
+    } else Column(
         modifier = Modifier.fillMaxSize().statusBarsPadding().padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -94,10 +141,7 @@ fun PhotoSpotScreen(
         PhotoSpotMap(
             spots = spots,
             onLongPress = { editingSpot = null; pickedLocation = it; showEditor = true },
-            onSpotClick = { spot ->
-                val index = spots.indexOfFirst { it.id == spot.id }
-                if (index >= 0) scope.launch { listState.animateScrollToItem(index) }
-            },
+            onSpotClick = { spot -> message = null; detailId = spot.id },
             modifier = Modifier.fillMaxWidth().height(200.dp),
         )
         Text("지도를 길게 누르면 그 위치로 포토스팟을 추가할 수 있어요.", style = MaterialTheme.typography.bodySmall)
@@ -115,36 +159,10 @@ fun PhotoSpotScreen(
                         spot = spot,
                         canEdit = spot.createdBy.isBlank() || spot.createdBy == userId,
                         loadingImage = loadingImageId == spot.id,
-                        onUse = {
-                            val uri = spot.referenceUri
-                            if (uri != null) {
-                                onStartFollowing(uri)
-                            } else {
-                                val url = spot.imageUrl.orEmpty()
-                                loadingImageId = spot.id
-                                message = null
-                                scope.launch {
-                                    val cached = cacheReferencePhoto(context, url)
-                                    loadingImageId = null
-                                    if (cached != null) onStartFollowing(cached)
-                                    else message = "참고 사진을 내려받지 못했어요. 사진 주소와 인터넷 연결을 확인해 주세요."
-                                }
-                            }
-                        },
+                        onUse = { startFollowing(spot) },
+                        onOpen = { message = null; detailId = spot.id },
                         onEdit = { editingSpot = spot; pickedLocation = null; showEditor = true },
-                        onDelete = {
-                            if (!busy) {
-                                busy = true
-                                message = null
-                                repository.delete(spot, userId,
-                                    onSuccess = {
-                                        spots = spots.filterNot { it.id == spot.id }
-                                        busy = false
-                                    },
-                                    onError = { message = firebaseErrorMessage(it); busy = false },
-                                )
-                            }
-                        },
+                        onDelete = { deleteSpot(spot) },
                     )
                 }
             }
@@ -180,10 +198,14 @@ private fun PhotoSpotCard(
     canEdit: Boolean,
     loadingImage: Boolean,
     onUse: () -> Unit,
+    onOpen: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
 ) {
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+    Card(
+        onClick = onOpen,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+    ) {
         Column {
             val image = spot.referenceUri ?: spot.imageUrl
             if (image != null) {
