@@ -2,6 +2,9 @@ package com.framemate.app.photospot
 
 import android.content.Context
 import android.net.Uri
+import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.ListenerRegistration
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
@@ -10,15 +13,82 @@ data class PhotoSpot(
     val id: String = UUID.randomUUID().toString(),
     val name: String,
     val location: String,
-    val referenceUri: Uri,
+    val referenceUri: Uri? = null,
+    val imageUrl: String? = null,
+    val createdBy: String = "",
 )
 
-/** Local MVP storage, behind a small API that can later be replaced by Firestore. */
+/** Firestore stores shared metadata and HTTPS image URLs; picked photos stay on this device. */
 class PhotoSpotRepository(context: Context) {
-    private val preferences = context.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
+    private val db = FirebaseFirestore.getInstance().collection("photoSpots")
+    private val preferences = context.getSharedPreferences("photo_spots", Context.MODE_PRIVATE)
+    private val localImages = context.getSharedPreferences("photo_spot_images", Context.MODE_PRIVATE)
 
-    fun getAll(): List<PhotoSpot> {
-        val json = runCatching { JSONArray(preferences.getString(KEY_SPOTS, "[]")) }.getOrNull()
+    fun observe(onData: (List<PhotoSpot>) -> Unit, onError: (Exception) -> Unit): ListenerRegistration =
+        db.addSnapshotListener { snapshot, error ->
+            if (error != null) {
+                onError(error)
+                return@addSnapshotListener
+            }
+            if (snapshot == null) return@addSnapshotListener
+            val remote = snapshot.documents.mapNotNull { doc ->
+                val name = doc.getString("name")?.takeIf(String::isNotBlank) ?: return@mapNotNull null
+                val url = doc.getString("imageUrl")?.takeIf { it.startsWith("https://") }
+                val uri = localImages.getString(doc.id, null)?.let(Uri::parse)
+                    ?: legacySpots().firstOrNull { it.id == doc.id }?.referenceUri
+                PhotoSpot(doc.id, name, doc.getString("location").orEmpty(), uri, url,
+                    doc.getString("createdBy").orEmpty())
+            }
+            val remoteIds = remote.mapTo(mutableSetOf()) { it.id }
+            onData(remote + legacySpots().filterNot { it.id in remoteIds })
+        }
+
+    fun save(spot: PhotoSpot, userId: String, onSuccess: () -> Unit, onError: (Exception) -> Unit) {
+        val url = spot.imageUrl?.trim()?.takeIf(String::isNotBlank)
+        val data = mapOf("name" to spot.name, "location" to spot.location,
+            "imageUrl" to (url ?: ""))
+        val task = if (spot.createdBy.isNotBlank()) {
+            if (spot.createdBy != userId) {
+                onError(IllegalAccessException("다른 사용자의 포토스팟은 수정할 수 없어요."))
+                return
+            }
+            db.document(spot.id).update(data)
+        } else {
+            db.document(spot.id).set(data + mapOf(
+                "createdBy" to userId,
+                "createdAt" to FieldValue.serverTimestamp(),
+            ))
+        }
+        task.addOnSuccessListener {
+            if (spot.referenceUri != null) {
+                localImages.edit().putString(spot.id, spot.referenceUri.toString()).apply()
+            } else {
+                localImages.edit().remove(spot.id).apply()
+            }
+            removeLegacy(spot.id)
+            onSuccess()
+        }.addOnFailureListener(onError)
+    }
+
+    fun delete(spot: PhotoSpot, userId: String, onSuccess: () -> Unit, onError: (Exception) -> Unit) {
+        if (spot.createdBy.isBlank()) {
+            removeLegacy(spot.id)
+            localImages.edit().remove(spot.id).apply()
+            onSuccess()
+            return
+        }
+        if (spot.createdBy != userId) {
+            onError(IllegalAccessException("다른 사용자의 포토스팟은 삭제할 수 없어요."))
+            return
+        }
+        db.document(spot.id).delete().addOnSuccessListener {
+            localImages.edit().remove(spot.id).apply()
+            onSuccess()
+        }.addOnFailureListener(onError)
+    }
+
+    private fun legacySpots(): List<PhotoSpot> {
+        val json = runCatching { JSONArray(preferences.getString("items", "[]")) }.getOrNull()
             ?: return emptyList()
         return buildList {
             for (index in 0 until json.length()) {
@@ -31,36 +101,16 @@ class PhotoSpotRepository(context: Context) {
         }
     }
 
-    fun save(spot: PhotoSpot) {
-        val spots = getAll().filterNot { it.id == spot.id } + spot
-        preferences.edit().putString(KEY_SPOTS, JSONArray().apply {
-            spots.forEach { item ->
-                put(JSONObject().apply {
-                    put("id", item.id)
-                    put("name", item.name)
-                    put("location", item.location)
-                    put("referenceUri", item.referenceUri.toString())
-                })
-            }
-        }.toString()).apply()
-    }
-
-    fun delete(id: String) {
-        val spots = getAll().filterNot { it.id == id }
-        preferences.edit().putString(KEY_SPOTS, JSONArray().apply {
-            spots.forEach { item ->
-                put(JSONObject().apply {
-                    put("id", item.id)
-                    put("name", item.name)
-                    put("location", item.location)
-                    put("referenceUri", item.referenceUri.toString())
-                })
-            }
-        }.toString()).apply()
-    }
-
-    private companion object {
-        const val PREFERENCES_NAME = "photo_spots"
-        const val KEY_SPOTS = "items"
+    private fun removeLegacy(id: String) {
+        val json = JSONArray()
+        legacySpots().filterNot { it.id == id }.forEach { spot ->
+            json.put(JSONObject().apply {
+                put("id", spot.id)
+                put("name", spot.name)
+                put("location", spot.location)
+                put("referenceUri", spot.referenceUri.toString())
+            })
+        }
+        preferences.edit().putString("items", json.toString()).apply()
     }
 }
