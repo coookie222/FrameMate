@@ -1,6 +1,7 @@
 package com.framemate.app.navigation
 
 import android.app.Activity
+import android.net.Uri
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -28,8 +29,6 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.framemate.app.analysis.CompositionAnalyzer
 import com.framemate.app.analysis.DemoCompositionAnalyzer
-import com.framemate.app.auth.LoginScreen
-import com.framemate.app.data.AuthRepository
 import com.framemate.app.data.PracticeRecord
 import com.framemate.app.data.PracticeRepository
 import com.framemate.app.data.User
@@ -40,8 +39,8 @@ import com.framemate.app.learn.LearnGoalScreen
 import com.framemate.app.learn.LearningGoal
 import com.framemate.app.learn.PrincipleScreen
 import com.framemate.app.learn.ReportScreen
+import com.framemate.app.photospot.PhotoSpotScreen
 import com.framemate.app.records.RecordsScreen
-import com.framemate.app.travel.TravelPlaceholderScreen
 import com.framemate.app.ui.components.FmBottomNav
 import com.framemate.app.ui.components.MainTab
 import com.framemate.app.ui.theme.FrameMateTheme
@@ -71,38 +70,59 @@ private object Routes {
  */
 @Composable
 fun FrameMateApp(
-    followFlow: @Composable () -> Unit,
+    userId: String,
+    email: String,
+    onSignOut: () -> Unit,
+    followFlow: @Composable (Uri?) -> Unit,
     analyzerFactory: () -> CompositionAnalyzer = { DemoCompositionAnalyzer() },
 ) {
     val context = LocalContext.current.applicationContext
-    val auth = remember { AuthRepository(context) }
     val practice = remember { PracticeRepository(context) }
-    val user by auth.user.collectAsStateWithLifecycle()
+    val user = remember(userId, email) {
+        User(
+            email = email,
+            name = email.substringBefore('@').ifBlank { "사용자" },
+            provider = "이메일",
+        )
+    }
 
     FrameMateTheme {
-        val signedIn = user
-        if (signedIn == null) {
-            LoginScreen(auth)
-        } else {
-            AppNavHost(signedIn, auth, practice, followFlow, analyzerFactory)
-        }
+        AppNavHost(userId, email, user, practice, onSignOut, followFlow, analyzerFactory)
     }
 }
 
 @Composable
 private fun AppNavHost(
+    userId: String,
+    email: String,
     user: User,
-    auth: AuthRepository,
     practice: PracticeRepository,
-    followFlow: @Composable () -> Unit,
+    onSignOut: () -> Unit,
+    followFlow: @Composable (Uri?) -> Unit,
     analyzerFactory: () -> CompositionAnalyzer,
 ) {
     val nav = rememberNavController()
     val records by practice.records.collectAsStateWithLifecycle()
+    var followReferenceUri by rememberSaveable { mutableStateOf<Uri?>(null) }
 
     NavHost(nav, startDestination = Routes.MAIN) {
         composable(Routes.MAIN) {
-            MainTabs(user, records, nav, auth)
+            MainTabs(
+                userId = userId,
+                email = email,
+                user = user,
+                records = records,
+                nav = nav,
+                onSignOut = onSignOut,
+                onStartFollowing = { uri ->
+                    followReferenceUri = uri
+                    nav.navigate(Routes.FOLLOW)
+                },
+                onStartWithoutReference = {
+                    followReferenceUri = null
+                    nav.navigate(Routes.FOLLOW)
+                },
+            )
         }
 
         composable(Routes.LEARN_GOAL, listOf(navArgument("goal") { type = NavType.StringType })) { entry ->
@@ -169,13 +189,22 @@ private fun AppNavHost(
         composable(Routes.FOLLOW) {
             DarkSystemBars()
             // 따라 찍기 화면은 카메라 담당 화면(어두운 테마)을 그대로 쓴다
-            MaterialTheme(colorScheme = darkColorScheme()) { followFlow() }
+            MaterialTheme(colorScheme = darkColorScheme()) { followFlow(followReferenceUri) }
         }
     }
 }
 
 @Composable
-private fun MainTabs(user: User, records: List<PracticeRecord>, nav: NavHostController, auth: AuthRepository) {
+private fun MainTabs(
+    userId: String,
+    email: String,
+    user: User,
+    records: List<PracticeRecord>,
+    nav: NavHostController,
+    onSignOut: () -> Unit,
+    onStartFollowing: (Uri) -> Unit,
+    onStartWithoutReference: () -> Unit,
+) {
     var tab by rememberSaveable { mutableStateOf(MainTab.HOME) }
     fun openTab(next: MainTab) {
         if (next == MainTab.LEARN) nav.navigate(Routes.learnGoal(records.lastOrNull()?.goal ?: LearningGoal.PORTRAIT))
@@ -194,18 +223,23 @@ private fun MainTabs(user: User, records: List<PracticeRecord>, nav: NavHostCont
                     records = records,
                     onProfile = { tab = MainTab.RECORDS },
                     onContinue = { nav.navigate(Routes.learnCamera(it)) },
-                    onFollow = { nav.navigate(Routes.FOLLOW) },
+                    onFollow = onStartWithoutReference,
                     onTravel = { tab = MainTab.TRAVEL },
                     onLearn = { openTab(MainTab.LEARN) },
                     onOpenReport = { nav.navigate(Routes.report(it.id, fromCamera = false)) },
                     onSeeAllReports = { tab = MainTab.RECORDS },
                 )
-                MainTab.TRAVEL -> TravelPlaceholderScreen()
+                MainTab.TRAVEL -> PhotoSpotScreen(
+                    userId = userId,
+                    email = email,
+                    onStartFollowing = onStartFollowing,
+                    onStartWithoutReference = onStartWithoutReference,
+                )
                 MainTab.RECORDS -> RecordsScreen(
                     user = user,
                     records = records,
                     onBrowseSpots = { tab = MainTab.TRAVEL },
-                    onSignOut = auth::signOut,
+                    onSignOut = onSignOut,
                 )
             }
         }
