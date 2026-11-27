@@ -82,6 +82,7 @@ fun PhotoSpotScreen(
             Text(email.ifBlank { "로그인됨" }, modifier = Modifier.weight(1f))
             TextButton(onClick = { FirebaseAuth.getInstance().signOut() }) { Text("로그아웃") }
         }
+        PhotoSpotMap(Modifier.fillMaxWidth().height(200.dp))
         message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         when {
             loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
