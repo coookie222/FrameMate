@@ -26,6 +26,8 @@ import com.framemate.app.camera.CameraScreen
 import com.framemate.app.camera.ReferenceSlot
 import com.framemate.app.camera.ReferenceStore
 import com.framemate.app.navigation.FrameMateApp
+import com.framemate.app.travel.DeviceRollEffect
+import com.framemate.app.travel.TravelSceneAnalyzer
 import com.framemate.app.result.ResultScreen
 import com.google.firebase.auth.FirebaseAuth
 
@@ -76,8 +78,15 @@ fun FrameMateCameraFlow(
     var capturedUri by rememberSaveable { mutableStateOf<Uri?>(null) }
     var capturedScore by rememberSaveable { mutableStateOf<Int?>(null) }
 
-    val analyzer: CompositionAnalyzer = remember { MlKitCompositionAnalyzer() }
+    // 포토스팟에서 들어오면 여행지 모드: 배경 중심으로 점수·코칭 (인물 분석은 그대로 감싸서 사용)
+    val analyzer: CompositionAnalyzer = remember(slot) {
+        if (slot == ReferenceSlot.PHOTO_SPOT) TravelSceneAnalyzer(MlKitCompositionAnalyzer())
+        else MlKitCompositionAnalyzer()
+    }
     DisposableEffect(analyzer) { onDispose { analyzer.close() } }
+    if (analyzer is TravelSceneAnalyzer) {
+        DeviceRollEffect { analyzer.setDeviceRoll(it) }
+    }
 
     CameraPermissionGate {
         val captured = capturedUri
