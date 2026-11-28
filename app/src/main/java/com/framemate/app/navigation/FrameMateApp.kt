@@ -29,6 +29,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.framemate.app.analysis.CompositionAnalyzer
 import com.framemate.app.analysis.DemoCompositionAnalyzer
+import com.framemate.app.camera.ReferenceSlot
 import com.framemate.app.data.PracticeRecord
 import com.framemate.app.data.PracticeRepository
 import com.framemate.app.data.User
@@ -73,7 +74,7 @@ fun FrameMateApp(
     userId: String,
     email: String,
     onSignOut: () -> Unit,
-    followFlow: @Composable (Uri?) -> Unit,
+    followFlow: @Composable (referenceUri: Uri?, slot: ReferenceSlot) -> Unit,
     analyzerFactory: () -> CompositionAnalyzer = { DemoCompositionAnalyzer() },
 ) {
     val context = LocalContext.current.applicationContext
@@ -98,12 +99,14 @@ private fun AppNavHost(
     user: User,
     practice: PracticeRepository,
     onSignOut: () -> Unit,
-    followFlow: @Composable (Uri?) -> Unit,
+    followFlow: @Composable (referenceUri: Uri?, slot: ReferenceSlot) -> Unit,
     analyzerFactory: () -> CompositionAnalyzer,
 ) {
     val nav = rememberNavController()
     val records by practice.records.collectAsStateWithLifecycle()
     var followReferenceUri by rememberSaveable { mutableStateOf<Uri?>(null) }
+    // 홈 "따라 찍기"와 포토스팟 탭은 마지막 참고 사진을 따로 기억한다
+    var followSlot by rememberSaveable { mutableStateOf(ReferenceSlot.FOLLOW) }
 
     NavHost(nav, startDestination = Routes.MAIN) {
         composable(Routes.MAIN) {
@@ -116,10 +119,17 @@ private fun AppNavHost(
                 onSignOut = onSignOut,
                 onStartFollowing = { uri ->
                     followReferenceUri = uri
+                    followSlot = ReferenceSlot.PHOTO_SPOT
                     nav.navigate(Routes.FOLLOW)
                 },
                 onStartWithoutReference = {
                     followReferenceUri = null
+                    followSlot = ReferenceSlot.PHOTO_SPOT
+                    nav.navigate(Routes.FOLLOW)
+                },
+                onStartFollowFromHome = {
+                    followReferenceUri = null
+                    followSlot = ReferenceSlot.FOLLOW
                     nav.navigate(Routes.FOLLOW)
                 },
             )
@@ -189,7 +199,7 @@ private fun AppNavHost(
         composable(Routes.FOLLOW) {
             DarkSystemBars()
             // 따라 찍기 화면은 카메라 담당 화면(어두운 테마)을 그대로 쓴다
-            MaterialTheme(colorScheme = darkColorScheme()) { followFlow(followReferenceUri) }
+            MaterialTheme(colorScheme = darkColorScheme()) { followFlow(followReferenceUri, followSlot) }
         }
     }
 }
@@ -203,7 +213,10 @@ private fun MainTabs(
     nav: NavHostController,
     onSignOut: () -> Unit,
     onStartFollowing: (Uri) -> Unit,
+    /** 포토스팟 탭의 "바로 촬영" */
     onStartWithoutReference: () -> Unit,
+    /** 홈의 "따라 찍기" */
+    onStartFollowFromHome: () -> Unit,
 ) {
     var tab by rememberSaveable { mutableStateOf(MainTab.HOME) }
     fun openTab(next: MainTab) {
@@ -223,7 +236,7 @@ private fun MainTabs(
                     records = records,
                     onProfile = { tab = MainTab.RECORDS },
                     onContinue = { nav.navigate(Routes.learnCamera(it)) },
-                    onFollow = onStartWithoutReference,
+                    onFollow = onStartFollowFromHome,
                     onTravel = { tab = MainTab.TRAVEL },
                     onLearn = { openTab(MainTab.LEARN) },
                     onOpenReport = { nav.navigate(Routes.report(it.id, fromCamera = false)) },
