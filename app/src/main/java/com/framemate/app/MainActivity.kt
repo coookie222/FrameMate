@@ -19,9 +19,11 @@ import com.framemate.app.auth.FirebaseAuthGate
 import com.framemate.app.analysis.CompositionAnalyzer
 import com.framemate.app.analysis.MlKitCompositionAnalyzer
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import com.framemate.app.camera.CameraPermissionGate
 import androidx.compose.ui.platform.LocalContext
 import com.framemate.app.camera.CameraScreen
+import com.framemate.app.camera.ReferenceSlot
 import com.framemate.app.camera.ReferenceStore
 import com.framemate.app.navigation.FrameMateApp
 import com.framemate.app.result.ResultScreen
@@ -42,7 +44,7 @@ class MainActivity : ComponentActivity() {
                         userId = user.uid,
                         email = user.email.orEmpty(),
                         onSignOut = { FirebaseAuth.getInstance().signOut() },
-                        followFlow = { referenceUri -> FrameMateCameraFlow(referenceUri) },
+                        followFlow = { referenceUri, slot -> FrameMateCameraFlow(referenceUri, slot) },
                     )
                 }
             }
@@ -57,11 +59,19 @@ class MainActivity : ComponentActivity() {
  * 여기서는 상태 몇 개로 화면만 전환한다.
  */
 @Composable
-fun FrameMateCameraFlow(initialReferenceUri: Uri?) {
+fun FrameMateCameraFlow(
+    initialReferenceUri: Uri?,
+    slot: ReferenceSlot = ReferenceSlot.FOLLOW,
+) {
     val context = LocalContext.current
-    // 포토스팟에서 고른 사진이 있으면 그 사진, 없으면 마지막으로 쓰던 참고 사진을 이어서 사용
-    var referenceUri by rememberSaveable(initialReferenceUri) {
-        mutableStateOf(initialReferenceUri ?: ReferenceStore.current(context))
+    // 포토스팟에서 고른 사진이 있으면 그 사진, 없으면 들어온 곳(slot)에서 마지막으로 쓰던 참고 사진을 이어서 사용.
+    // 홈 "따라 찍기"와 포토스팟 탭은 마지막 참고 사진을 따로 기억한다.
+    var referenceUri by rememberSaveable(initialReferenceUri, slot) {
+        mutableStateOf(initialReferenceUri ?: ReferenceStore.current(context, slot))
+    }
+    // 포토스팟에서 고른 사진도 그 칸의 마지막 참고 사진으로 기억 (다음에 "바로 촬영"으로 이어 찍기)
+    LaunchedEffect(initialReferenceUri, slot) {
+        if (initialReferenceUri != null) ReferenceStore.import(context, initialReferenceUri, slot)
     }
     var capturedUri by rememberSaveable { mutableStateOf<Uri?>(null) }
     var capturedScore by rememberSaveable { mutableStateOf<Int?>(null) }
@@ -76,6 +86,7 @@ fun FrameMateCameraFlow(initialReferenceUri: Uri?) {
                 referenceUri = referenceUri,
                 analyzer = analyzer,
                 onReferenceSelected = { referenceUri = it },
+                referenceSlot = slot,
                 onPhotoCaptured = { uri, score ->
                     capturedUri = uri
                     capturedScore = score

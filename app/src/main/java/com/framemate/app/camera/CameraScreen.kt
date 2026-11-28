@@ -135,6 +135,8 @@ fun CameraScreen(
     analyzer: CompositionAnalyzer?,
     onReferenceSelected: (Uri?) -> Unit,
     onPhotoCaptured: (uri: Uri, score: Int?) -> Unit,
+    /** 고른 참고 사진을 어느 칸에 기억할지 (홈 따라 찍기 / 포토스팟) */
+    referenceSlot: ReferenceSlot = ReferenceSlot.FOLLOW,
     guideOverlay: @Composable BoxScope.(result: CompositionResult?, showGrid: Boolean, goal: ShootingGoal) -> Unit =
         { result, showGrid, goal -> DefaultGuideOverlay(result, showGrid, showBoxes = true, goal = goal) },
 ) {
@@ -247,7 +249,7 @@ fun CameraScreen(
         if (picked == null) return@rememberLauncherForActivityResult
         // 앱을 다시 켜도 쓸 수 있게 앱 폴더에 복사본을 만들어서 사용
         scope.launch {
-            val local = ReferenceStore.import(context, picked)
+            val local = ReferenceStore.import(context, picked, referenceSlot)
             if (local != null) {
                 // 이전 참고 사진의 분석 결과가 남지 않게 초기화 (분석 모듈 PR #2)
                 analyzer?.setReference(null)
@@ -405,7 +407,7 @@ fun CameraScreen(
                     }
                     ToggleChip("참고 해제", on = false) {
                         scope.launch {
-                            ReferenceStore.clear(context)
+                            ReferenceStore.clear(context, referenceSlot)
                             analyzer?.setReference(null)
                             analysisResult = null
                             onReferenceSelected(null)
