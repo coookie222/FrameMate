@@ -63,7 +63,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import android.os.SystemClock
+import androidx.compose.runtime.mutableLongStateOf
 import coil.compose.AsyncImage
 import com.framemate.app.analysis.CompositionAnalyzer
 import com.framemate.app.analysis.CompositionResult
@@ -99,6 +103,8 @@ const val AUTO_CAPTURE_SCORE = 85
 
 /** 자동 촬영 카운트다운 한 칸 시간 (2 → 1, 총 약 0.6초) */
 private const val AUTO_CAPTURE_STEP_MS = 300L
+/** 자동 촬영 직전, 이보다 오래된 분석 결과로는 찍지 않음 */
+private const val AUTO_CAPTURE_MAX_RESULT_AGE_MS = 500L
 
 /**
  * 따라 찍기 카메라 화면.
@@ -139,6 +145,21 @@ fun CameraScreen(
 
     // ── 실시간 구도 분석 연결 ──
     var analysisResult by remember { mutableStateOf<CompositionResult?>(null) }
+    // 마지막 분석 결과를 받은 시각. 자동 촬영 직전에 결과가 오래되지 않았는지 확인할 때 씀
+    var analysisAt by remember { mutableLongStateOf(0L) }
+
+    // 화면이 RESUMED일 때만 자동 촬영. 홈 버튼, 사진 고르기 화면 등으로 나가면 결과도 비움
+    var isResumed by remember {
+        mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
+    }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, _ ->
+            isResumed = lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+            if (!isResumed) analysisResult = null
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     val analysisExecutor = remember { Executors.newSingleThreadExecutor() }
     DisposableEffect(Unit) {
         onDispose { analysisExecutor.shutdown() }
@@ -154,7 +175,10 @@ fun CameraScreen(
             controller.setImageAnalysisBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
             frameAnalyzer = FrameAnalyzer(analyzer) { result ->
                 mainExecutor.execute {
-                    if (active.get() && analyzer.isCurrent(result)) analysisResult = result
+                    if (active.get() && analyzer.isCurrent(result)) {
+                        analysisResult = result
+                        analysisAt = SystemClock.elapsedRealtime()
+                    }
                 }
             }
             controller.setImageAnalysisAnalyzer(analysisExecutor, frameAnalyzer)
@@ -245,7 +269,10 @@ fun CameraScreen(
     // ── 자동 촬영: 점수가 기준 이상으로 잠깐 유지되면 카운트다운 후 촬영 ──
     var autoCapture by rememberSaveable { mutableStateOf(false) }
     var countdown by remember { mutableStateOf<Int?>(null) }
-    val readyForAuto = autoCapture && !isCapturing &&
+    fun scoreIsFreshAndHigh(): Boolean =
+        (analysisResult?.score ?: 0) >= AUTO_CAPTURE_SCORE &&
+            SystemClock.elapsedRealtime() - analysisAt <= AUTO_CAPTURE_MAX_RESULT_AGE_MS
+    val readyForAuto = autoCapture && isResumed && !isCapturing &&
         (analysisResult?.score ?: 0) >= AUTO_CAPTURE_SCORE
     LaunchedEffect(readyForAuto) {
         if (!readyForAuto) {
@@ -258,7 +285,8 @@ fun CameraScreen(
             delay(AUTO_CAPTURE_STEP_MS)
         }
         countdown = null
-        capture()
+        // 카운트다운 사이에 화면을 벗어났거나 분석이 멈췄으면 찍지 않음
+        if (isResumed && scoreIsFreshAndHigh()) capture()
     }
 
     Column(

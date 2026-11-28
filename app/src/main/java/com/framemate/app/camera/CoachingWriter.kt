@@ -4,6 +4,7 @@ import com.framemate.app.analysis.CompositionResult
 import com.framemate.app.analysis.Direction
 import com.framemate.app.analysis.ShootingGoal
 import kotlin.math.abs
+import kotlin.math.max
 import kotlin.math.roundToInt
 
 /** 체크리스트 한 칸 (예: 위치 ✓, 머리 위 여백 !) */
@@ -27,13 +28,15 @@ data class Coaching(
  *
  * - 정도 표현: 차이 크기에 따라 "살짝 / 조금 / 많이", 걸음 수
  * - 촬영자 행동: "인물이 오른쪽에 오도록" 대신 "카메라를 왼쪽으로 돌려 보세요"
- * - 체크리스트: 위치 / 크기 / 머리 위 여백 상태를 한 번에
+ * - 체크리스트: 위치 / 크기 / 머리 위 여백 / 자세 상태를 한 번에
  *
- * 판단 기준(0.045)과 우선순위(좌우 → 상하 → 크기 → 머리 위 여백)는 분석 모듈과 같게 맞췄다.
+ * 판단 기준(0.045, 자세 0.1)과 우선순위(좌우 → 상하 → 크기 → 머리 위 여백 → 자세)는
+ * 분석 모듈 [com.framemate.app.analysis.CompositionScorer]와 같게 맞췄다.
  */
 object CoachingWriter {
 
     private const val TOLERANCE = 0.045f
+    private const val POSE_TOLERANCE = 0.1f
 
     private val praises = listOf(
         "좋아요, 지금 바로 찍어 보세요",
@@ -57,17 +60,23 @@ object CoachingWriter {
         val dy = if (goal == ShootingGoal.THIRDS) 0f else target.centerY - subject.centerY // + 이면 아래로
         val sizeRatio = subject.height / target.height       // 1보다 작으면 인물이 작게 나옴
         val headroomDiff = subject.headroom - target.headroom // + 이면 머리 위가 더 비어 있음
+        // 너비까지 본 크기 차이 (CompositionScorer의 sizeError와 같은 식). 팔을 벌리는 등 자세가 다르면 커짐
+        val widthDiff = subject.width - target.width
+        val shapeError = (abs(widthDiff) / max(subject.width, target.width) +
+            abs(subject.height - target.height) / max(subject.height, target.height)) / 2
 
         val xOk = abs(dx) <= TOLERANCE
         val yOk = abs(dy) <= TOLERANCE
         val sizeOk = positionOnly || sizeRatio in 0.9f..1.1f
         val headroomOk = positionOnly || abs(headroomDiff) <= TOLERANCE
+        val poseOk = positionOnly || shapeError <= POSE_TOLERANCE
 
         val checks = buildList {
             add(CheckItem(if (goal == ShootingGoal.THIRDS) "삼분할선" else "위치", xOk && yOk))
             if (!positionOnly) {
                 add(CheckItem("크기", sizeOk))
                 add(CheckItem("머리 위 여백", headroomOk))
+                add(CheckItem("자세", poseOk))
             }
         }
 
@@ -114,6 +123,11 @@ object CoachingWriter {
                     direction = if (tooMuch) Direction.DOWN else Direction.UP,
                 )
             }
+            !poseOk -> Coaching(
+                title = "팔과 몸의 자세를 참고 사진처럼 맞춰 보세요",
+                detail = "인물 폭이 목표보다 ${pct(abs(widthDiff) / target.width)} ${if (widthDiff > 0) "넓어요" else "좁아요"}",
+                direction = Direction.NONE,
+            )
             else -> Coaching(
                 title = praises[praiseIndex.mod(praises.size)],
                 detail = result.score?.let { "구도 점수 ${it}점" },
