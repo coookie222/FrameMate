@@ -23,6 +23,14 @@ object TravelCoachingWriter {
         "아주 좋아요. 흔들리지 않게 찍어요",
     )
 
+    /** 참고 사진 없을 때 칭찬 */
+    private val freePraises = listOf(
+        "배경과 잘 어우러져요. 찍어 보세요",
+        "풍경이 안정돼 보여요. 찍어 보세요",
+        "구도가 좋아요. 셔터를 눌러 보세요",
+        "아주 좋아요. 흔들리지 않게 찍어요",
+    )
+
     fun write(scene: SceneCheck, praiseIndex: Int = 0): Coaching = when (scene.status) {
         SceneCheck.Status.PREPARING -> Coaching(title = "카메라 화면을 준비하고 있어요")
         SceneCheck.Status.SEARCHING -> Coaching(
@@ -30,6 +38,74 @@ object TravelCoachingWriter {
             detail = "배경을 찾는 중이에요. 천천히 움직여 보세요",
         )
         SceneCheck.Status.MATCHED -> matched(scene, praiseIndex)
+        SceneCheck.Status.FREE -> free(scene, praiseIndex)
+    }
+
+    /**
+     * 참고 사진이 없을 때: 수평 → 지평선이 머리를 지나감 → 인물이 너무 큼 → 인물 자리 → 지평선 위치 순서.
+     */
+    private fun free(s: SceneCheck, praiseIndex: Int): Coaching {
+        val roll = s.rollDegrees
+        val levelOk = roll == null || abs(roll) <= TravelScorer.ROLL_TOLERANCE
+        val horizon = s.horizonY
+        val horizonTarget = horizon?.let { TravelScorer.nearestThird(it) }
+        val horizonOk = horizon == null || horizonTarget == null ||
+            (!s.horizonThroughHead && abs(horizon - horizonTarget) <= TravelScorer.THIRDS_TOLERANCE)
+        val hasPerson = s.personHeight != null
+        val tooBig = (s.personHeight ?: 0f) > TravelScorer.PERSON_MAX_HEIGHT
+        val thirdDx = s.personThirdDx
+        val placeOk = thirdDx == null || abs(thirdDx) <= TravelScorer.THIRDS_TOLERANCE
+
+        val checks = buildList {
+            if (roll != null) add(CheckItem("수평", levelOk))
+            if (horizon != null) add(CheckItem("지평선", horizonOk))
+            if (hasPerson) add(CheckItem("인물", !tooBig && placeOk))
+        }
+
+        val coaching = when {
+            !levelOk && roll != null -> Coaching(
+                title = "휴대폰 ${if (roll > 0) "오른쪽" else "왼쪽"}을 살짝 올려 보세요",
+                detail = "수평이 ${abs(roll).roundToInt()}° 기울었어요",
+            )
+            s.horizonThroughHead -> Coaching(
+                title = "자세를 낮춰 지평선이 어깨 아래로 오게 해 보세요",
+                detail = "지평선이 인물 머리를 지나가요",
+                direction = Direction.DOWN,
+            )
+            tooBig -> Coaching(
+                title = "인물이 배경 쪽으로 물러서게 해 보세요",
+                detail = "인물이 화면 높이의 ${CoachingWriter.pct(s.personHeight ?: 0f)}를 차지해요",
+            )
+            !placeOk && thirdDx != null -> {
+                // 인물을 화면 오른쪽으로 보내려면 카메라는 왼쪽으로 돌린다
+                val camLeft = thirdDx > 0
+                Coaching(
+                    title = "카메라를 ${CoachingWriter.degree(abs(thirdDx))} ${if (camLeft) "왼쪽" else "오른쪽"}으로 돌려 보세요",
+                    detail = "인물을 ${if (camLeft) "오른쪽" else "왼쪽"} 3분의 1 선에 두면 배경이 넓게 보여요",
+                    direction = if (camLeft) Direction.LEFT else Direction.RIGHT,
+                )
+            }
+            !horizonOk && horizon != null && horizonTarget != null -> {
+                // 지평선을 화면 위로 올리려면 카메라를 내린다
+                val camDown = horizonTarget < horizon
+                Coaching(
+                    title = "카메라를 ${CoachingWriter.degree(abs(horizon - horizonTarget))} ${if (camDown) "아래로 내려" else "위로 들어"} 보세요",
+                    detail = if (camDown) "지평선을 위쪽 3분의 1 선에 두면 땅과 바다가 넓어져요"
+                    else "지평선을 아래쪽 3분의 1 선에 두면 하늘이 넓어져요",
+                    direction = if (camDown) Direction.DOWN else Direction.UP,
+                )
+            }
+            checks.isEmpty() -> Coaching(
+                title = "풍경이 넓게 보이도록 담아 보세요",
+                detail = "지평선이나 인물이 보이면 구도를 알려 드려요",
+            )
+            else -> Coaching(
+                title = freePraises[praiseIndex.mod(freePraises.size)],
+                detail = s.score?.let { "여행지 점수 ${it}점" },
+                good = true,
+            )
+        }
+        return coaching.copy(checks = checks)
     }
 
     private fun matched(s: SceneCheck, praiseIndex: Int): Coaching {

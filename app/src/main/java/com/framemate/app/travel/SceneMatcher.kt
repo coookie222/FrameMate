@@ -154,3 +154,54 @@ object SceneMatcher {
         return (cov / sqrt(va * vb)).toFloat()
     }
 }
+
+/**
+ * 지평선(바다·땅과 하늘처럼 화면을 가로지르는 경계선) 찾기. 참고 사진이 없을 때 쓴다.
+ *
+ * 행마다 위아래 밝기 변화를 더해서, 화면 가로의 대부분에 걸쳐 이어지고
+ * 다른 행보다 뚜렷하게 강한 행을 지평선으로 본다. 없으면 null.
+ */
+object HorizonFinder {
+    /** 이 비율 이상의 칸에서 위아래 밝기 차이가 있어야 가로로 이어진 선으로 본다 */
+    private const val MIN_COVERAGE = 0.6f
+    /** 칸 하나에서 이 값보다 밝기 변화가 커야 선의 일부로 센다 (Sobel 값, 밝기 0~255 기준) */
+    private const val MIN_STEP = 60f
+    /** 지평선 행이 행 평균보다 이만큼은 강해야 한다 */
+    private const val MIN_CONTRAST = 2.5f
+
+    fun find(gray: FloatArray, w: Int = SceneMatcher.W, h: Int = SceneMatcher.H): Float? {
+        require(gray.size == w * h)
+        val strength = FloatArray(h)
+        val coverage = FloatArray(h)
+        for (y in 1 until h - 1) {
+            var sum = 0f
+            var count = 0
+            for (x in 1 until w - 1) {
+                val i = y * w + x
+                val gy = (gray[i + w - 1] + 2 * gray[i + w] + gray[i + w + 1]) -
+                    (gray[i - w - 1] + 2 * gray[i - w] + gray[i - w + 1])
+                val a = kotlin.math.abs(gy)
+                sum += a
+                if (a > MIN_STEP) count++
+            }
+            strength[y] = sum
+            coverage[y] = count.toFloat() / (w - 2)
+        }
+        var best = -1
+        for (y in 1 until h - 1) {
+            if (coverage[y] >= MIN_COVERAGE && (best < 0 || strength[y] > strength[best])) best = y
+        }
+        if (best < 0) return null
+        val mean = (1 until h - 1).map { strength[it] }.average().toFloat()
+        if (strength[best] < MIN_CONTRAST * mean) return null
+        // 경계는 두 행 사이에 걸치므로 이웃 행과 세기로 가중 평균
+        var weight = 0f
+        var pos = 0f
+        for (y in (best - 1)..(best + 1)) {
+            if (y < 1 || y > h - 2) continue
+            weight += strength[y]
+            pos += strength[y] * (y + 0.5f)
+        }
+        return pos / weight / h
+    }
+}

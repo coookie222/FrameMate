@@ -26,6 +26,12 @@ data class SceneCheck(
     /** 참고 사진 속 인물 자리까지 남은 거리 (+면 화면 오른쪽·아래로). 둘 다 인물이 있을 때만 */
     val personDx: Float? = null,
     val personDy: Float? = null,
+    /** 지평선(가로로 길게 이어진 경계선)의 세로 위치. 못 찾으면 null */
+    val horizonY: Float? = null,
+    /** 지평선이 인물의 머리·목을 지나가는지 (참고 사진 없을 때) */
+    val horizonThroughHead: Boolean = false,
+    /** 가까운 3분의 1 세로선까지 인물이 옮겨야 할 거리 (+면 화면 오른쪽으로). 참고 사진 없을 때 */
+    val personThirdDx: Float? = null,
 ) {
     enum class Status {
         /** 카메라 화면을 아직 못 읽음 */
@@ -34,5 +40,7 @@ data class SceneCheck(
         SEARCHING,
         /** 배경을 찾아서 맞춰 보는 중 */
         MATCHED,
+        /** 참고 사진 없이 수평·지평선·인물 자리로 배경과의 조화를 보는 중 */
+        FREE,
     }
 }

@@ -159,3 +159,78 @@ class TravelCoachingWriterTest {
         assertNotNull(c.detail)
     }
 }
+
+class HorizonFinderTest {
+    private fun twoTone(horizon: Float, tilt: Float = 0f): FloatArray {
+        val w = SceneMatcher.W
+        val h = SceneMatcher.H
+        val out = FloatArray(w * h)
+        for (y in 0 until h * 3) for (x in 0 until w * 3) {
+            val u = (x + 0.5f) / (w * 3)
+            val v = (y + 0.5f) / (h * 3)
+            val line = horizon + (u - 0.5f) * tilt
+            out[(y / 3) * w + x / 3] += (if (v < line) 200f else 70f) / 9f
+        }
+        return out
+    }
+
+    @Test fun findsHorizonNearUpperThird() {
+        assertEquals(0.33f, HorizonFinder.find(twoTone(0.33f))!!, 0.03f)
+    }
+
+    @Test fun findsHorizonInMiddle() {
+        assertEquals(0.5f, HorizonFinder.find(twoTone(0.5f))!!, 0.03f)
+    }
+
+    @Test fun plainOrVerticalOnlyHasNoHorizon() {
+        val w = SceneMatcher.W
+        assertNull(HorizonFinder.find(FloatArray(w * SceneMatcher.H) { 128f }))
+        // 세로 기둥만 있는 화면
+        assertNull(HorizonFinder.find(FloatArray(w * SceneMatcher.H) { i -> if (i % w in 10..13) 30f else 200f }))
+    }
+}
+
+class TravelFreeTest {
+    @Test fun horizonOnThirdWithoutPersonIsGood() {
+        val s = TravelScorer.evaluateFree(rollDegrees = 0f, horizonY = 0.34f, person = null)
+        assertEquals(SceneCheck.Status.FREE, s.status)
+        assertTrue("score ${s.score}", s.score!! >= 85)
+        assertTrue(TravelCoachingWriter.write(s).good)
+    }
+
+    @Test fun horizonInMiddleIsBelowAutoCapture() {
+        val s = TravelScorer.evaluateFree(rollDegrees = 0f, horizonY = 0.5f, person = null)
+        assertTrue("score ${s.score}", s.score!! < 85)
+        val c = TravelCoachingWriter.write(s)
+        assertFalse(c.good)
+        assertFalse(c.checks.first { it.label == "지평선" }.ok)
+    }
+
+    @Test fun horizonThroughHeadIsFlagged() {
+        // 머리 꼭대기 0.3, 키 0.5 → 머리·목 구간 0.3~0.425
+        val person = PersonFrame(0.25f, 0.3f, 0.42f, 0.8f, headroom = 0.3f)
+        val s = TravelScorer.evaluateFree(0f, 0.36f, person)
+        assertTrue(s.horizonThroughHead)
+        assertTrue(TravelCoachingWriter.write(s).title.contains("자세를 낮춰"))
+    }
+
+    @Test fun personOnThirdLineIsGood() {
+        val person = PersonFrame(0.25f, 0.4f, 0.42f, 0.85f, headroom = 0.4f) // 가운데 x≈0.335
+        val s = TravelScorer.evaluateFree(0f, 0.3f, person)
+        assertFalse(s.horizonThroughHead)
+        assertTrue(TravelCoachingWriter.write(s).good)
+    }
+
+    @Test fun centeredPersonIsToldToMoveToThird() {
+        val person = PersonFrame(0.42f, 0.4f, 0.58f, 0.85f, headroom = 0.4f) // 가운데 x=0.5
+        val c = TravelCoachingWriter.write(TravelScorer.evaluateFree(0f, null, person))
+        assertFalse(c.good)
+        assertTrue(c.detail!!.contains("3분의 1"))
+    }
+
+    @Test fun nothingMeasurableHasNoScore() {
+        val s = TravelScorer.evaluateFree(null, null, null)
+        assertNull(s.score)
+        assertFalse(TravelCoachingWriter.write(s).good)
+    }
+}

@@ -94,6 +94,63 @@ object TravelScorer {
         )
     }
 
+    /** 지평선·인물이 3분의 1 선에서 이만큼 떨어져 있으면 맞은 것으로 본다 */
+    const val THIRDS_TOLERANCE = 0.06f
+
+    /**
+     * 참고 사진이 없을 때의 여행지 점수. 비교할 사진 대신 **배경과 어울리는 기본 구도**를 본다.
+     *
+     * - 인물 없음: 수평 50% · 지평선 위치 50%
+     * - 인물 있음: 수평 25% · 인물 자리(3분의 1 선) 35% · 인물 크기 20% · 지평선 20%
+     * - 지평선이 화면 가운데에 있으면 감점, 위나 아래 3분의 1 선이면 만점
+     * - 인물이 있을 때 지평선이 머리·목을 지나가면 지평선 점수 0
+     * - 잴 수 있는 게 하나도 없으면 점수 없음
+     */
+    fun evaluateFree(rollDegrees: Float?, horizonY: Float?, person: PersonFrame?): SceneCheck {
+        val levelLoss = rollDegrees?.let { clamp01((abs(it) - 1f) / 3f) }
+        val throughHead = person != null && horizonY != null &&
+            horizonY >= person.headroom && horizonY <= person.headroom + 0.25f * person.height
+        val horizonLoss = horizonY?.let {
+            if (throughHead) 1f else clamp01(distanceToThird(it) / (1f / 6f))
+        }
+        val thirdDx = person?.let { nearestThird(it.centerX) - it.centerX }
+        val placeLoss = thirdDx?.let { clamp01(abs(it) / 0.17f) }
+        val sizeLoss = person?.let { clamp01((it.height - PERSON_MAX_HEIGHT) / 0.25f) }
+
+        var weightSum = 0f
+        var loss = 0f
+        fun add(part: Float?, weight: Float) {
+            if (part == null) return
+            loss += part * weight
+            weightSum += weight
+        }
+        if (person == null) {
+            add(levelLoss, 0.5f)
+            add(horizonLoss, 0.5f)
+        } else {
+            add(levelLoss, 0.25f)
+            add(placeLoss, 0.35f)
+            add(sizeLoss, 0.2f)
+            add(horizonLoss, 0.2f)
+        }
+        val score = if (weightSum > 0f) ((1f - loss / weightSum) * 100f).roundToInt().coerceIn(0, 100) else null
+
+        return SceneCheck(
+            status = SceneCheck.Status.FREE,
+            score = score,
+            rollDegrees = rollDegrees,
+            personHeight = person?.height,
+            horizonY = horizonY,
+            horizonThroughHead = throughHead,
+            personThirdDx = thirdDx,
+        )
+    }
+
+    /** 1/3, 2/3 중 가까운 선 */
+    fun nearestThird(v: Float): Float = if (v < 0.5f) 1f / 3f else 2f / 3f
+
+    private fun distanceToThird(v: Float): Float = minOf(abs(v - 1f / 3f), abs(v - 2f / 3f))
+
     /**
      * 중력 센서 값(휴대폰 기준 x: 오른쪽, y: 위쪽)으로 세로 화면의 기울기를 구한다.
      * 시계 방향으로 기울면 +. 휴대폰을 거의 눕히거나 가로로 들어 판단할 수 없으면 null.

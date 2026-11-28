@@ -15,7 +15,8 @@ import kotlin.math.ln
  *
  * - 인물 분석 결과는 그대로 받고, [CompositionResult.score]만 여행지 점수로 바꾸고
  *   [CompositionResult.scene]에 판단 내용을 담는다. (점수 배지·자동 촬영·결과 화면이 그대로 동작)
- * - 참고 사진이 없거나 목표가 "참고 비교"가 아니면 인물 분석 결과를 그대로 돌려준다.
+ * - 참고 사진이 있으면 배경 윤곽선 비교, 없으면 수평·지평선·인물 자리로 배경과의 조화를 본다.
+ * - 목표가 "참고 비교"(기본)가 아니면(인물 중심, 삼분할 등을 직접 고른 경우) 인물 분석 결과를 그대로 돌려준다.
  * - 프레임 밝기는 [inner]가 이미지를 닫기 전에 먼저 읽는다.
  */
 class TravelSceneAnalyzer(private val inner: CompositionAnalyzer) : CompositionAnalyzer {
@@ -72,24 +73,59 @@ class TravelSceneAnalyzer(private val inner: CompositionAnalyzer) : CompositionA
                 if (!toView.invert(viewToSensor)) null
                 else Matrix().apply { setConcat(image.imageInfo.sensorToBufferTransformMatrix, viewToSensor) }
             }
-            Prepared(ref != null && goal == ShootingGoal.REFERENCE, matrix, viewWidth, viewHeight)
+            Prepared(goal == ShootingGoal.REFERENCE, matrix, viewWidth, viewHeight)
         }
 
-        var live: EdgeMap? = null
+        var gray: FloatArray? = null
         var alignment: Alignment? = null
-        if (useScene && ref != null) {
-            live = if (viewToBuffer != null && vw > 0 && vh > 0) {
+        var horizon: Float? = null
+        if (useScene) {
+            gray = if (viewToBuffer != null && vw > 0 && vh > 0) {
                 runCatching { SceneImages.grayFromFrame(image, viewToBuffer, vw, vh) }.getOrNull()
-                    ?.let { SceneMatcher.edges(it) }
             } else null
-            alignment = live?.let { smooth(version, SceneMatcher.align(ref, it)) }
+            if (ref != null) {
+                alignment = gray?.let { smooth(version, SceneMatcher.align(ref, SceneMatcher.edges(it))) }
+            } else {
+                horizon = gray?.let { smoothHorizon(HorizonFinder.find(it)) }
+            }
         }
-        val prepared = live != null
+        val prepared = gray != null
         val roll = rollDegrees
 
         inner.analyze(image) { result ->
-            onResult(if (useScene && ref != null) withScene(result, ref, prepared, alignment, roll) else result)
+            onResult(
+                when {
+                    !useScene -> result
+                    ref != null -> withScene(result, ref, prepared, alignment, roll)
+                    else -> withFreeScene(result, horizon, roll)
+                }
+            )
         }
+    }
+
+    /** 참고 사진 없음: 수평·지평선·인물 자리로 판단 */
+    private fun withFreeScene(result: CompositionResult, horizon: Float?, roll: Float?): CompositionResult {
+        val person = result.subject?.takeIf { result.personDetected }
+        val scene = TravelScorer.evaluateFree(roll, horizon, person)
+        return result.copy(score = scene.score, scene = scene)
+    }
+
+    // 지평선 위치 흔들림 줄이기 (분석 스레드 전용)
+    private var smoothedHorizon: Float? = null
+    private var horizonMisses = 0
+
+    private fun smoothHorizon(next: Float?): Float? {
+        if (next == null) {
+            horizonMisses++
+            if (horizonMisses >= 3) smoothedHorizon = null
+            return smoothedHorizon
+        }
+        horizonMisses = 0
+        val previous = smoothedHorizon
+        // 갑자기 크게 바뀌면(다른 선을 잡음) 새 값으로 바로 바꿈
+        val merged = if (previous == null || kotlin.math.abs(previous - next) > 0.15f) next else blend(previous, next)
+        smoothedHorizon = merged
+        return merged
     }
 
     private fun withScene(
