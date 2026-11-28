@@ -112,21 +112,39 @@ fun BoxScope.DefaultGuideOverlay(
     }
 }
 
-/** 한 문구를 최소 [MIN_HOLD_MS] 동안 유지해서 깜빡이지 않게 한다. 같은 문구면 숫자만 바로 갱신. */
+/**
+ * 구도 안내 문구가 너무 자주 바뀌어 깜빡이지 않게, **실패 안내끼리 바뀔 때만** 제목을 최소 [MIN_HOLD_MS] 동안 유지한다.
+ *
+ * - 체크리스트는 붙잡는 동안에도 항상 최신 값을 보여 준다.
+ * - 인물을 놓치거나(안내 없음/인물 없음 문구), 구도가 맞거나, 맞았다가 벗어나면 바로 바꾼다.
+ *   그래서 인물이 나갔는데 "찍어 보세요"가 남거나, 틀린 체크가 남지 않는다.
+ * - 같은 제목이면 숫자(detail)도 바로 갱신한다.
+ */
 private const val MIN_HOLD_MS = 1500L
 
 @Composable
 fun rememberHeldCoaching(candidate: Coaching?): Coaching? {
     var held by remember { mutableStateOf(candidate) }
     var lastChange by remember { mutableLongStateOf(0L) }
-    LaunchedEffect(candidate?.title) {
+    val prev = held
+    // 실패 안내(인물이 있고 아직 안 맞음) → 다른 실패 안내일 때만 붙잡는다. 나머지는 즉시 전환
+    val immediate = candidate == null || prev == null ||
+        candidate.good || prev.good ||
+        candidate.checks.isEmpty() || prev.checks.isEmpty()
+    LaunchedEffect(candidate?.title, immediate) {
         if (candidate?.title == held?.title) return@LaunchedEffect
-        val wait = MIN_HOLD_MS - (SystemClock.elapsedRealtime() - lastChange)
-        if (wait > 0) delay(wait)
+        if (!immediate) {
+            val wait = MIN_HOLD_MS - (SystemClock.elapsedRealtime() - lastChange)
+            if (wait > 0) delay(wait)
+        }
         held = candidate
         lastChange = SystemClock.elapsedRealtime()
     }
-    return if (candidate != null && candidate.title == held?.title) candidate else held
+    return when {
+        candidate == null -> null
+        immediate || candidate.title == prev?.title -> candidate
+        else -> prev!!.copy(checks = candidate.checks)
+    }
 }
 
 /**
