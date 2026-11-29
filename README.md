@@ -6,7 +6,8 @@
 Firebase 콘솔에서 Android 앱 `com.framemate.app`을 등록한 뒤 해당 프로젝트의
 `google-services.json`을 `app/google-services.json`에 두세요. 이 파일은 Git에 포함하지 않습니다.
 Authentication에서 이메일/비밀번호 로그인을 활성화하고 Cloud Firestore 데이터베이스를 만드세요.
-`photoSpots` 컬렉션은 로그인한 사용자는 읽고, 문서 작성자만 수정·삭제하도록 다음 규칙을 적용하세요.
+`photoSpots` 컬렉션은 로그인한 사용자는 읽고, 문서 작성자만 수정·삭제하도록,
+학습 기록(`users/{uid}/practiceRecords`)은 본인만 읽고 쓰도록 다음 규칙을 적용하세요.
 
 ```text
 rules_version = '2';
@@ -22,6 +23,9 @@ service cloud.firestore {
       allow delete: if request.auth != null
                     && resource.data.createdBy == request.auth.uid;
     }
+    match /users/{uid}/practiceRecords/{recordId} {
+      allow read, write: if request.auth != null && request.auth.uid == uid;
+    }
   }
 }
 ```
@@ -29,6 +33,19 @@ service cloud.firestore {
 앱에서 회원가입·로그인한 뒤 포토스팟을 저장하면 이름, 위치, HTTPS 사진 주소가 Firestore에 기록됩니다.
 기기에서 고른 사진 파일은 Firebase Storage에 올라가지 않고 이 기기에만 남습니다.
 여러 기기에서 같은 사진을 보려면 HTTPS 이미지 주소를 입력하세요.
+학습 촬영 기록은 점수·체크 항목 같은 메타데이터만 `users/{uid}/practiceRecords`에 저장하고,
+사진 파일은 찍은 기기 안에만 남습니다(다른 기기에서는 사진 없이 기록만 보입니다).
+
+### 지도 키 (여행지 탭)
+여행지 탭의 Google 지도는 `local.properties`에 넣은 키로 표시됩니다. 키가 없어도 빌드·실행되며, 지도 자리에 안내 문구가 나옵니다.
+
+```properties
+MAPS_API_KEY=발급받은_지도_키
+```
+
+- 키는 팀 채널로 따로 받고, `local.properties`는 Git에 커밋하지 마세요.
+- 키는 패키지 이름 `com.framemate.app`과 SHA-1로 제한되어 있습니다. 내 기기에서 지도가 회색으로만 보이면
+  Android Studio 터미널에서 `./gradlew signingReport`를 실행해 `debug`의 `SHA1` 값을 키 관리자에게 보내 추가를 요청하세요.
 
 ### 지도 키 (여행지 탭)
 여행지 탭의 Google 지도는 `local.properties`에 넣은 키로 표시됩니다. 키가 없어도 빌드·실행되며, 지도 자리에 안내 문구가 나옵니다.
