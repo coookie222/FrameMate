@@ -47,6 +47,17 @@ MAPS_API_KEY=발급받은_지도_키
 - 키는 패키지 이름 `com.framemate.app`과 SHA-1로 제한되어 있습니다. 내 기기에서 지도가 회색으로만 보이면
   Android Studio 터미널에서 `./gradlew signingReport`를 실행해 `debug`의 `SHA1` 값을 키 관리자에게 보내 추가를 요청하세요.
 
+### 지도 키 (여행지 탭)
+여행지 탭의 Google 지도는 `local.properties`에 넣은 키로 표시됩니다. 키가 없어도 빌드·실행되며, 지도 자리에 안내 문구가 나옵니다.
+
+```properties
+MAPS_API_KEY=발급받은_지도_키
+```
+
+- 키는 팀 채널로 따로 받고, `local.properties`는 Git에 커밋하지 마세요.
+- 키는 패키지 이름 `com.framemate.app`과 SHA-1로 제한되어 있습니다. 내 기기에서 지도가 회색으로만 보이면
+  Android Studio 터미널에서 `./gradlew signingReport`를 실행해 `debug`의 `SHA1` 값을 키 관리자에게 보내 추가를 요청하세요.
+
 1. Android Studio → **File > Open** → 이 `FrameMate` 폴더 선택
 2. Gradle Wrapper가 없다고 나오면 안내에 따라 생성(또는 **OK / Use Gradle wrapper**)
 3. 버전 업그레이드 제안이 나오면 받아도 됨

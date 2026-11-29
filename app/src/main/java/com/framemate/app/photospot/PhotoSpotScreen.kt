@@ -6,6 +6,12 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import com.google.android.gms.maps.model.LatLng
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -60,6 +66,8 @@ fun PhotoSpotScreen(
     var message by remember { mutableStateOf<String?>(null) }
     var showEditor by remember { mutableStateOf(false) }
     var editingSpot by remember { mutableStateOf<PhotoSpot?>(null) }
+    var pickedLocation by remember { mutableStateOf<LatLng?>(null) }
+    val listState = rememberLazyListState()
 
     DisposableEffect(repository) {
         val listener = repository.observe(
@@ -76,14 +84,23 @@ fun PhotoSpotScreen(
         Text("여행지 포토스팟", style = MaterialTheme.typography.headlineSmall)
         Text("참고 사진을 저장해 두고 카메라 오버레이로 구도를 맞춰보세요.")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { editingSpot = null; showEditor = true }) { Text("포토스팟 추가") }
+            Button(onClick = { editingSpot = null; pickedLocation = null; showEditor = true }) { Text("포토스팟 추가") }
             OutlinedButton(onClick = onStartWithoutReference) { Text("바로 촬영") }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(email.ifBlank { "로그인됨" }, modifier = Modifier.weight(1f))
             TextButton(onClick = { FirebaseAuth.getInstance().signOut() }) { Text("로그아웃") }
         }
-        PhotoSpotMap(Modifier.fillMaxWidth().height(200.dp))
+        PhotoSpotMap(
+            spots = spots,
+            onLongPress = { editingSpot = null; pickedLocation = it; showEditor = true },
+            onSpotClick = { spot ->
+                val index = spots.indexOfFirst { it.id == spot.id }
+                if (index >= 0) scope.launch { listState.animateScrollToItem(index) }
+            },
+            modifier = Modifier.fillMaxWidth().height(200.dp),
+        )
+        Text("지도를 길게 누르면 그 위치로 포토스팟을 추가할 수 있어요.", style = MaterialTheme.typography.bodySmall)
         message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         when {
             loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -92,7 +109,7 @@ fun PhotoSpotScreen(
             spots.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text("저장한 포토스팟이 아직 없어요.\n추천 구도 사진을 추가해 보세요.")
             }
-            else -> LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            else -> LazyColumn(state = listState, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 items(spots, key = { it.id }) { spot ->
                     PhotoSpotCard(
                         spot = spot,
@@ -114,7 +131,7 @@ fun PhotoSpotScreen(
                                 }
                             }
                         },
-                        onEdit = { editingSpot = spot; showEditor = true },
+                        onEdit = { editingSpot = spot; pickedLocation = null; showEditor = true },
                         onDelete = {
                             if (!busy) {
                                 busy = true
@@ -137,6 +154,7 @@ fun PhotoSpotScreen(
     if (showEditor) {
         PhotoSpotEditor(
             existing = editingSpot,
+            initialLocation = pickedLocation,
             busy = busy,
             error = message,
             onDismiss = { if (!busy) showEditor = false },
@@ -179,6 +197,8 @@ private fun PhotoSpotCard(
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(spot.name, style = MaterialTheme.typography.titleMedium)
                 if (spot.location.isNotBlank()) Text(spot.location, style = MaterialTheme.typography.bodyMedium)
+                if (spot.direction.isNotBlank()) Text("촬영 방향 · ${spot.direction}", style = MaterialTheme.typography.bodySmall)
+                if (spot.placement.isNotBlank()) Text("인물 배치 · ${spot.placement}", style = MaterialTheme.typography.bodySmall)
                 if (spot.referenceUri != null && spot.imageUrl == null) {
                     Text("이 기기에서만 보이는 사진", style = MaterialTheme.typography.bodySmall)
                 }
@@ -201,6 +221,7 @@ private fun PhotoSpotCard(
 @Composable
 private fun PhotoSpotEditor(
     existing: PhotoSpot?,
+    initialLocation: LatLng?,
     busy: Boolean,
     error: String?,
     onDismiss: () -> Unit,
@@ -211,6 +232,15 @@ private fun PhotoSpotEditor(
     var location by remember(existing?.id) { mutableStateOf(existing?.location.orEmpty()) }
     var selectedUri by remember(existing?.id) { mutableStateOf(existing?.referenceUri) }
     var imageUrl by remember(existing?.id) { mutableStateOf(existing?.imageUrl.orEmpty()) }
+    var latText by remember(existing?.id, initialLocation) {
+        mutableStateOf((initialLocation?.latitude ?: existing?.latitude)?.let(::formatCoordinate).orEmpty())
+    }
+    var lngText by remember(existing?.id, initialLocation) {
+        mutableStateOf((initialLocation?.longitude ?: existing?.longitude)?.let(::formatCoordinate).orEmpty())
+    }
+    var direction by remember(existing?.id) { mutableStateOf(existing?.direction.orEmpty()) }
+    var placement by remember(existing?.id) { mutableStateOf(existing?.placement.orEmpty()) }
+    val coordinates = parseCoordinates(latText, lngText)
     val validUrl = imageUrl.isBlank() || (imageUrl.startsWith("https://") &&
         android.util.Patterns.WEB_URL.matcher(imageUrl).matches())
     val pickImage = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
@@ -228,9 +258,32 @@ private fun PhotoSpotEditor(
         onDismissRequest = onDismiss,
         title = { Text(if (existing == null) "포토스팟 추가" else "포토스팟 수정") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
                 OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("장소/구도 이름") }, singleLine = true)
                 OutlinedTextField(value = location, onValueChange = { location = it }, label = { Text("위치 (선택)") }, singleLine = true)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = latText, onValueChange = { latText = it },
+                        label = { Text("위도 (선택)") }, singleLine = true,
+                        isError = coordinates == null, modifier = Modifier.weight(1f),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    )
+                    OutlinedTextField(
+                        value = lngText, onValueChange = { lngText = it },
+                        label = { Text("경도 (선택)") }, singleLine = true,
+                        isError = coordinates == null, modifier = Modifier.weight(1f),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    )
+                }
+                if (coordinates == null) {
+                    Text("위도(-90~90)와 경도(-180~180)를 함께 숫자로 입력하거나 둘 다 비워 주세요.",
+                        color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                }
+                OutlinedTextField(value = direction, onValueChange = { direction = it }, label = { Text("촬영 방향 안내 (선택)") })
+                OutlinedTextField(value = placement, onValueChange = { placement = it }, label = { Text("인물 배치 안내 (선택)") })
                 OutlinedTextField(
                     value = imageUrl, onValueChange = { imageUrl = it },
                     label = { Text("공유 사진 HTTPS 주소 (선택)") }, singleLine = true,
@@ -253,7 +306,7 @@ private fun PhotoSpotEditor(
         },
         confirmButton = {
             TextButton(
-                enabled = !busy && name.isNotBlank() && validUrl &&
+                enabled = !busy && name.isNotBlank() && validUrl && coordinates != null &&
                     (selectedUri != null || imageUrl.isNotBlank()),
                 onClick = {
                     onSave(PhotoSpot(
@@ -261,6 +314,8 @@ private fun PhotoSpotEditor(
                         name = name.trim(), location = location.trim(),
                         referenceUri = selectedUri, imageUrl = imageUrl.trim().ifBlank { null },
                         createdBy = existing?.createdBy.orEmpty(),
+                        latitude = coordinates?.first, longitude = coordinates?.second,
+                        direction = direction.trim(), placement = placement.trim(),
                     ))
                 },
             ) { Text(if (busy) "저장 중…" else "저장") }
@@ -269,3 +324,6 @@ private fun PhotoSpotEditor(
         shape = RoundedCornerShape(20.dp),
     )
 }
+
+/** 지도에서 고른 좌표를 입력 칸에 보여 줄 때 소수점 6자리(약 10cm)까지만 쓴다. */
+private fun formatCoordinate(value: Double): String = "%.6f".format(java.util.Locale.US, value)

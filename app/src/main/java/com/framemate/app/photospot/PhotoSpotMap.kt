@@ -8,6 +8,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -16,36 +22,76 @@ import androidx.compose.ui.unit.dp
 import com.framemate.app.BuildConfig
 import com.framemate.app.ui.theme.FmColors
 import com.framemate.app.ui.theme.FmType
+import com.google.android.gms.maps.CameraUpdateFactory
 import com.google.android.gms.maps.model.CameraPosition
 import com.google.android.gms.maps.model.LatLng
+import com.google.android.gms.maps.model.LatLngBounds
 import com.google.maps.android.compose.GoogleMap
 import com.google.maps.android.compose.MapUiSettings
+import com.google.maps.android.compose.Marker
 import com.google.maps.android.compose.rememberCameraPositionState
+import com.google.maps.android.compose.rememberMarkerState
 
-/** 포토스팟에 좌표가 아직 없어서, 처음에는 한반도 전체가 보이도록 둔다. */
+/** 좌표가 있는 포토스팟이 없을 때는 한반도 전체가 보이도록 둔다. */
 private val KOREA_CENTER = LatLng(36.5, 127.8)
-private const val KOREA_ZOOM = 6.5f
+private const val KOREA_ZOOM = 6f
+private const val SINGLE_SPOT_ZOOM = 15f
 
 /**
- * 여행지 탭의 지도 영역.
+ * 여행지 탭의 지도 영역. 좌표가 있는 포토스팟을 마커로 보여 준다.
  * 지도 키(local.properties의 MAPS_API_KEY)가 없는 기기에서는 지도를 만들지 않고 안내만 보여 준다.
- * 포토스팟 마커는 좌표 필드가 생긴 뒤(KAN-14, KAN-24) 이 지도 위에 추가한다.
+ *
+ * @param onLongPress 지도를 길게 누른 위치로 새 포토스팟을 추가할 때 쓴다.
+ * @param onSpotClick 마커 말풍선을 눌렀을 때 그 포토스팟을 넘긴다.
  */
 @Composable
-fun PhotoSpotMap(modifier: Modifier = Modifier) {
+fun PhotoSpotMap(
+    spots: List<PhotoSpot>,
+    onLongPress: (LatLng) -> Unit,
+    onSpotClick: (PhotoSpot) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val shaped = modifier.clip(RoundedCornerShape(16.dp))
     if (!BuildConfig.HAS_MAPS_API_KEY) {
         MapKeyMissing(shaped)
         return
     }
+    val located = spots.filter { it.hasLocation }
     val cameraPositionState = rememberCameraPositionState {
         position = CameraPosition.fromLatLngZoom(KOREA_CENTER, KOREA_ZOOM)
+    }
+    // 처음 좌표가 있는 포토스팟을 받았을 때 한 번만 화면을 맞춘다. 이후에는 사용자가 움직인 위치를 유지한다.
+    var fitted by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(located.isNotEmpty()) {
+        if (fitted || located.isEmpty()) return@LaunchedEffect
+        val points = located.map { LatLng(it.latitude!!, it.longitude!!) }
+        val update = if (points.size == 1) {
+            CameraUpdateFactory.newLatLngZoom(points.first(), SINGLE_SPOT_ZOOM)
+        } else {
+            val bounds = LatLngBounds.builder().apply { points.forEach(::include) }.build()
+            CameraUpdateFactory.newLatLngBounds(bounds, 120)
+        }
+        // 지도가 아직 배치되기 전이면 bounds 이동이 실패할 수 있어서, 실패하면 다음 기회에 다시 맞춘다.
+        fitted = runCatching { cameraPositionState.animate(update) }.isSuccess
     }
     GoogleMap(
         modifier = shaped,
         cameraPositionState = cameraPositionState,
         uiSettings = MapUiSettings(zoomControlsEnabled = false, mapToolbarEnabled = false),
-    )
+        onMapLongClick = onLongPress,
+    ) {
+        located.forEach { spot ->
+            // 수정으로 위치가 바뀌면 마커 상태를 새로 만든다.
+            key(spot.id, spot.latitude, spot.longitude) {
+                Marker(
+                    state = rememberMarkerState(position = LatLng(spot.latitude!!, spot.longitude!!)),
+                    title = spot.name,
+                    snippet = spot.location.ifBlank { null },
+                    onInfoWindowClick = { onSpotClick(spot) },
+                )
+            }
+        }
+    }
 }
 
 @Composable
