@@ -30,6 +30,17 @@ service cloud.firestore {
 기기에서 고른 사진 파일은 Firebase Storage에 올라가지 않고 이 기기에만 남습니다.
 여러 기기에서 같은 사진을 보려면 HTTPS 이미지 주소를 입력하세요.
 
+### 지도 키 (여행지 탭)
+여행지 탭의 Google 지도는 `local.properties`에 넣은 키로 표시됩니다. 키가 없어도 빌드·실행되며, 지도 자리에 안내 문구가 나옵니다.
+
+```properties
+MAPS_API_KEY=발급받은_지도_키
+```
+
+- 키는 팀 채널로 따로 받고, `local.properties`는 Git에 커밋하지 마세요.
+- 키는 패키지 이름 `com.framemate.app`과 SHA-1로 제한되어 있습니다. 내 기기에서 지도가 회색으로만 보이면
+  Android Studio 터미널에서 `./gradlew signingReport`를 실행해 `debug`의 `SHA1` 값을 키 관리자에게 보내 추가를 요청하세요.
+
 1. Android Studio → **File > Open** → 이 `FrameMate` 폴더 선택
 2. Gradle Wrapper가 없다고 나오면 안내에 따라 생성(또는 **OK / Use Gradle wrapper**)
 3. 버전 업그레이드 제안이 나오면 받아도 됨
@@ -99,6 +110,7 @@ if (referenceUri != null) {
 ## 알아둘 점
 - Firebase 프로젝트에 앱을 등록하고 `google-services.json`을 넣어야 앱을 실행할 수 있습니다.
 - `google-services.json`은 기기별 Firebase 설정 파일이므로 Git에 커밋하지 마세요.
+- 지도 키(`MAPS_API_KEY`)도 `local.properties`에만 두고 Git에 커밋하지 마세요.
 
 ## 인물 분석 (1~3주 차)
 
