@@ -36,4 +36,9 @@ class PhotoSpotCoordinatesTest {
         assertTrue(PhotoSpot(name = "a", location = "", latitude = 1.0, longitude = 2.0).hasLocation)
         assertFalse(PhotoSpot(name = "a", location = "", latitude = 1.0).hasLocation)
     }
+
+    @Test
+    fun `쉼표 소수점 좌표도 읽는다`() {
+        assertEquals(37.5512 to 126.9882, parseCoordinates("37,5512", "126,9882"))
+    }
 }

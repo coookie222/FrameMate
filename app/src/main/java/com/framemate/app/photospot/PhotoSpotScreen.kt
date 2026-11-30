@@ -262,7 +262,11 @@ private fun PhotoSpotEditor(
     }
     var direction by remember(existing?.id) { mutableStateOf(existing?.direction.orEmpty()) }
     var placement by remember(existing?.id) { mutableStateOf(existing?.placement.orEmpty()) }
+    var personXText by remember(existing?.id) { mutableStateOf(existing?.personX?.let(::formatRatio).orEmpty()) }
+    var personYText by remember(existing?.id) { mutableStateOf(existing?.personY?.let(::formatRatio).orEmpty()) }
+    var personSizeText by remember(existing?.id) { mutableStateOf(existing?.personSize?.let(::formatRatio).orEmpty()) }
     val coordinates = parseCoordinates(latText, lngText)
+    val person = parsePersonPosition(personXText, personYText, personSizeText)
     val validUrl = imageUrl.isBlank() || (imageUrl.startsWith("https://") &&
         android.util.Patterns.WEB_URL.matcher(imageUrl).matches())
     val pickImage = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
@@ -306,6 +310,17 @@ private fun PhotoSpotEditor(
                 }
                 OutlinedTextField(value = direction, onValueChange = { direction = it }, label = { Text("촬영 방향 안내 (선택)") })
                 OutlinedTextField(value = placement, onValueChange = { placement = it }, label = { Text("인물 배치 안내 (선택)") })
+                Text("실루엣 위치 (선택) · 참고 사진 기준 어깨선 가운데와 어깨 너비를 0~1로 넣어요.",
+                    style = MaterialTheme.typography.bodySmall)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    RatioField(personXText, { personXText = it }, "가로", person == null, Modifier.weight(1f))
+                    RatioField(personYText, { personYText = it }, "세로", person == null, Modifier.weight(1f))
+                    RatioField(personSizeText, { personSizeText = it }, "어깨 너비", person == null, Modifier.weight(1f))
+                }
+                if (person == null) {
+                    Text("가로·세로(0~1)와 어깨 너비(0 초과 1 이하)를 함께 숫자로 입력하거나 셋 다 비워 주세요.",
+                        color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                }
                 OutlinedTextField(
                     value = imageUrl, onValueChange = { imageUrl = it },
                     label = { Text("공유 사진 HTTPS 주소 (선택)") }, singleLine = true,
@@ -328,7 +343,7 @@ private fun PhotoSpotEditor(
         },
         confirmButton = {
             TextButton(
-                enabled = !busy && name.isNotBlank() && validUrl && coordinates != null &&
+                enabled = !busy && name.isNotBlank() && validUrl && coordinates != null && person != null &&
                     (selectedUri != null || imageUrl.isNotBlank()),
                 onClick = {
                     onSave(PhotoSpot(
@@ -338,6 +353,7 @@ private fun PhotoSpotEditor(
                         createdBy = existing?.createdBy.orEmpty(),
                         latitude = coordinates?.first, longitude = coordinates?.second,
                         direction = direction.trim(), placement = placement.trim(),
+                        personX = person?.first, personY = person?.second, personSize = person?.third,
                     ))
                 },
             ) { Text(if (busy) "저장 중…" else "저장") }
@@ -346,6 +362,19 @@ private fun PhotoSpotEditor(
         shape = RoundedCornerShape(20.dp),
     )
 }
+
+@Composable
+private fun RatioField(value: String, onChange: (String) -> Unit, label: String, isError: Boolean, modifier: Modifier) {
+    OutlinedTextField(
+        value = value, onValueChange = onChange,
+        label = { Text(label) }, singleLine = true,
+        isError = isError, modifier = modifier,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+    )
+}
+
+/** 0~1 비율은 소수점 3자리까지만 보여 준다. */
+private fun formatRatio(value: Double): String = "%.3f".format(java.util.Locale.US, value)
 
 /** 지도에서 고른 좌표를 입력 칸에 보여 줄 때 소수점 6자리(약 10cm)까지만 쓴다. */
 private fun formatCoordinate(value: Double): String = "%.6f".format(java.util.Locale.US, value)
