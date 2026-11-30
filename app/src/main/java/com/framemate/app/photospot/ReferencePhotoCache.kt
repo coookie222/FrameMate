@@ -3,6 +3,7 @@ package com.framemate.app.photospot
 import android.content.Context
 import android.net.Uri
 import androidx.core.content.FileProvider
+import com.framemate.app.FRAMEMATE_USER_AGENT
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -31,6 +32,7 @@ suspend fun cacheReferencePhoto(context: Context, imageUrl: String): Uri? =
             connection.connectTimeout = CONNECT_TIMEOUT_MS
             connection.readTimeout = READ_TIMEOUT_MS
             connection.instanceFollowRedirects = false
+            connection.setRequestProperty("User-Agent", FRAMEMATE_USER_AGENT)
             connection.connect()
 
             if (connection.responseCode !in 200..299) return@withContext null
