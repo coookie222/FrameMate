@@ -16,6 +16,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -71,6 +72,7 @@ fun PhotoSpotScreen(
     var pickedLocation by remember { mutableStateOf<LatLng?>(null) }
     var detailId by rememberSaveable(userId) { mutableStateOf<String?>(null) }
     val listState = rememberLazyListState()
+    var mapGesture by remember { mutableStateOf(false) }
 
     DisposableEffect(repository) {
         val listener = repository.observe(
@@ -124,47 +126,64 @@ fun PhotoSpotScreen(
             onEdit = { editingSpot = detail; pickedLocation = null; showEditor = true },
             onDelete = { deleteSpot(detail) },
         )
-    } else Column(
-        modifier = Modifier.fillMaxSize().statusBarsPadding().padding(20.dp),
+    } else LazyColumn(
+        state = listState,
+        // 제목·지도·목록을 한 목록으로 묶어서 내릴 때 지도도 같이 올라가게 한다.
+        // 지도를 두 손가락으로 움직이는 동안에는 페이지가 같이 스크롤되지 않게 막는다.
+        userScrollEnabled = !mapGesture,
+        modifier = Modifier.fillMaxSize().statusBarsPadding(),
+        contentPadding = PaddingValues(20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text("여행지 포토스팟", style = MaterialTheme.typography.headlineSmall)
-        Text("참고 사진을 저장해 두고 카메라 오버레이로 구도를 맞춰보세요.")
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { editingSpot = null; pickedLocation = null; showEditor = true }) { Text("포토스팟 추가") }
-            OutlinedButton(onClick = onStartWithoutReference) { Text("바로 촬영") }
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(email.ifBlank { "로그인됨" }, modifier = Modifier.weight(1f))
-            TextButton(onClick = { FirebaseAuth.getInstance().signOut() }) { Text("로그아웃") }
-        }
-        PhotoSpotMap(
-            spots = spots,
-            onLongPress = { editingSpot = null; pickedLocation = it; showEditor = true },
-            onSpotClick = { spot -> message = null; detailId = spot.id },
-            modifier = Modifier.fillMaxWidth().height(200.dp),
-        )
-        Text("지도를 길게 누르면 그 위치로 포토스팟을 추가할 수 있어요.", style = MaterialTheme.typography.bodySmall)
-        message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        when {
-            loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("포토스팟 불러오는 중…")
-            }
-            spots.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("저장한 포토스팟이 아직 없어요.\n추천 구도 사진을 추가해 보세요.")
-            }
-            else -> LazyColumn(state = listState, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                items(spots, key = { it.id }) { spot ->
-                    PhotoSpotCard(
-                        spot = spot,
-                        canEdit = spot.createdBy.isBlank() || spot.createdBy == userId,
-                        loadingImage = loadingImageId == spot.id,
-                        onUse = { startFollowing(spot) },
-                        onOpen = { message = null; detailId = spot.id },
-                        onEdit = { editingSpot = spot; pickedLocation = null; showEditor = true },
-                        onDelete = { deleteSpot(spot) },
-                    )
+        item(key = "header") {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("여행지 포토스팟", style = MaterialTheme.typography.headlineSmall)
+                Text("참고 사진을 저장해 두고 카메라 오버레이로 구도를 맞춰보세요.")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = { editingSpot = null; pickedLocation = null; showEditor = true }) { Text("포토스팟 추가") }
+                    OutlinedButton(onClick = onStartWithoutReference) { Text("바로 촬영") }
                 }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(email.ifBlank { "로그인됨" }, modifier = Modifier.weight(1f))
+                    TextButton(onClick = { FirebaseAuth.getInstance().signOut() }) { Text("로그아웃") }
+                }
+            }
+        }
+        item(key = "map") {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                PhotoSpotMap(
+                    spots = spots,
+                    onLongPress = { editingSpot = null; pickedLocation = it; showEditor = true },
+                    onSpotClick = { spot -> message = null; detailId = spot.id },
+                    onMultiTouchChange = { mapGesture = it },
+                    modifier = Modifier.fillMaxWidth().height(200.dp),
+                )
+                Text("지도는 두 손가락으로 움직이고, 길게 누르면 그 위치로 포토스팟을 추가할 수 있어요.",
+                    style = MaterialTheme.typography.bodySmall)
+                message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            }
+        }
+        when {
+            loading -> item(key = "loading") {
+                Box(Modifier.fillMaxWidth().padding(vertical = 40.dp), contentAlignment = Alignment.Center) {
+                    Text("포토스팟 불러오는 중…")
+                }
+            }
+            spots.isEmpty() -> item(key = "empty") {
+                Box(Modifier.fillMaxWidth().padding(vertical = 40.dp), contentAlignment = Alignment.Center) {
+                    Text("저장한 포토스팟이 아직 없어요.\n추천 구도 사진을 추가해 보세요.")
+                }
+            }
+            else -> items(spots, key = { it.id }) { spot ->
+                PhotoSpotCard(
+                    spot = spot,
+                    canEdit = spot.createdBy.isBlank() || spot.createdBy == userId,
+                    loadingImage = loadingImageId == spot.id,
+                    onUse = { startFollowing(spot) },
+                    onOpen = { message = null; detailId = spot.id },
+                    onEdit = { editingSpot = spot; pickedLocation = null; showEditor = true },
+                    onDelete = { deleteSpot(spot) },
+                )
             }
         }
     }

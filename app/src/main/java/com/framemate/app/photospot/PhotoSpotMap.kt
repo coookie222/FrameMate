@@ -12,11 +12,15 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.framemate.app.BuildConfig
@@ -44,6 +48,10 @@ private const val SINGLE_SPOT_ZOOM = 15f
  *
  * @param onLongPress 지도를 길게 누른 위치로 새 포토스팟을 추가할 때 쓴다.
  * @param onSpotClick 마커 말풍선을 눌렀을 때 그 포토스팟을 넘긴다.
+ * @param onMultiTouchChange 두 손가락 이상이 지도에 닿으면 true. 그동안 페이지 스크롤을 막는 데 쓴다.
+ *
+ * 지도가 스크롤되는 목록 안에 있어서, 한 손가락 끌기는 페이지 스크롤에 양보하고
+ * 지도 이동은 두 손가락이 닿았을 때만 켠다. (확대·축소, 마커 누르기, 길게 누르기는 그대로)
  */
 @Composable
 fun PhotoSpotMap(
@@ -51,6 +59,7 @@ fun PhotoSpotMap(
     onLongPress: (LatLng) -> Unit,
     onSpotClick: (PhotoSpot) -> Unit,
     modifier: Modifier = Modifier,
+    onMultiTouchChange: (Boolean) -> Unit = {},
 ) {
     val shaped = modifier.clip(RoundedCornerShape(16.dp))
     if (!BuildConfig.HAS_MAPS_API_KEY) {
@@ -75,10 +84,28 @@ fun PhotoSpotMap(
         // 지도가 아직 배치되기 전이면 bounds 이동이 실패할 수 있어서, 실패하면 다음 기회에 다시 맞춘다.
         fitted = runCatching { cameraPositionState.animate(update) }.isSuccess
     }
+    var multiTouch by remember { mutableStateOf(false) }
+    val reportMultiTouch by rememberUpdatedState(onMultiTouchChange)
     GoogleMap(
-        modifier = shaped,
+        // 지도(안드로이드 뷰)보다 먼저 손가락 수를 본다. 이벤트는 소비하지 않고 그대로 지도에 넘긴다.
+        modifier = shaped.pointerInput(Unit) {
+            awaitPointerEventScope {
+                while (true) {
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                    val now = event.changes.count { it.pressed } >= 2
+                    if (now != multiTouch) {
+                        multiTouch = now
+                        reportMultiTouch(now)
+                    }
+                }
+            }
+        },
         cameraPositionState = cameraPositionState,
-        uiSettings = MapUiSettings(zoomControlsEnabled = false, mapToolbarEnabled = false),
+        uiSettings = MapUiSettings(
+            zoomControlsEnabled = false,
+            mapToolbarEnabled = false,
+            scrollGesturesEnabled = multiTouch,
+        ),
         onMapLongClick = onLongPress,
     ) {
         located.forEach { spot ->
