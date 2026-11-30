@@ -69,7 +69,7 @@ fun FrameMateApp(
     userId: String,
     email: String,
     onSignOut: () -> Unit,
-    followFlow: @Composable (referenceUri: Uri?, slot: ReferenceSlot) -> Unit,
+    followFlow: @Composable (referenceUri: Uri?, slot: ReferenceSlot, onExit: () -> Unit) -> Unit,
     analyzerFactory: () -> CompositionAnalyzer = { MlKitCompositionAnalyzer() },
 ) {
     val context = LocalContext.current.applicationContext
@@ -94,7 +94,7 @@ private fun AppNavHost(
     user: User,
     practice: PracticeRepository,
     onSignOut: () -> Unit,
-    followFlow: @Composable (referenceUri: Uri?, slot: ReferenceSlot) -> Unit,
+    followFlow: @Composable (referenceUri: Uri?, slot: ReferenceSlot, onExit: () -> Unit) -> Unit,
     analyzerFactory: () -> CompositionAnalyzer,
 ) {
     val nav = rememberNavController()
@@ -102,6 +102,8 @@ private fun AppNavHost(
     var followReferenceUri by rememberSaveable { mutableStateOf<Uri?>(null) }
     // 홈 "따라 찍기"와 포토스팟 탭은 마지막 참고 사진을 따로 기억한다
     var followSlot by rememberSaveable { mutableStateOf(ReferenceSlot.FOLLOW) }
+    // 하단 탭 상태를 여기서 들고 있어서, 촬영 결과 화면의 "홈으로"가 홈 탭으로 돌아갈 수 있다
+    var mainTab by rememberSaveable { mutableStateOf(MainTab.HOME) }
 
     NavHost(nav, startDestination = Routes.MAIN) {
         composable(Routes.MAIN) {
@@ -111,6 +113,8 @@ private fun AppNavHost(
                 user = user,
                 records = records,
                 nav = nav,
+                tab = mainTab,
+                onTabChange = { mainTab = it },
                 onSignOut = onSignOut,
                 onStartFollowing = { uri ->
                     followReferenceUri = uri
@@ -194,7 +198,11 @@ private fun AppNavHost(
 
         composable(Routes.FOLLOW) {
             // 따라 찍기도 학습 카메라와 같은 밝은 앱 테마를 쓴다
-            followFlow(followReferenceUri, followSlot)
+            followFlow(followReferenceUri, followSlot) {
+                // 촬영 결과 화면 "홈으로": 홈 탭으로 바꾸고 메인 화면까지 돌아감
+                mainTab = MainTab.HOME
+                nav.popBackStack(Routes.MAIN, inclusive = false)
+            }
         }
     }
 }
@@ -206,6 +214,8 @@ private fun MainTabs(
     user: User,
     records: List<PracticeRecord>,
     nav: NavHostController,
+    tab: MainTab,
+    onTabChange: (MainTab) -> Unit,
     onSignOut: () -> Unit,
     onStartFollowing: (Uri) -> Unit,
     /** 포토스팟 탭의 "바로 촬영" */
@@ -213,10 +223,9 @@ private fun MainTabs(
     /** 홈의 "따라 찍기" */
     onStartFollowFromHome: () -> Unit,
 ) {
-    var tab by rememberSaveable { mutableStateOf(MainTab.HOME) }
     fun openTab(next: MainTab) {
         if (next == MainTab.LEARN) nav.navigate(Routes.learnGoal(records.lastOrNull()?.goal ?: LearningGoal.PORTRAIT))
-        else tab = next
+        else onTabChange(next)
     }
 
     Column(Modifier.fillMaxSize()) {
@@ -229,13 +238,13 @@ private fun MainTabs(
                 MainTab.HOME, MainTab.LEARN -> HomeScreen(
                     userName = user.name,
                     records = records,
-                    onProfile = { tab = MainTab.RECORDS },
+                    onProfile = { onTabChange(MainTab.RECORDS) },
                     onContinue = { nav.navigate(Routes.learnCamera(it)) },
                     onFollow = onStartFollowFromHome,
-                    onTravel = { tab = MainTab.TRAVEL },
+                    onTravel = { onTabChange(MainTab.TRAVEL) },
                     onLearn = { openTab(MainTab.LEARN) },
                     onOpenReport = { nav.navigate(Routes.report(it.id, fromCamera = false)) },
-                    onSeeAllReports = { tab = MainTab.RECORDS },
+                    onSeeAllReports = { onTabChange(MainTab.RECORDS) },
                 )
                 MainTab.TRAVEL -> PhotoSpotScreen(
                     userId = userId,
@@ -246,7 +255,7 @@ private fun MainTabs(
                 MainTab.RECORDS -> RecordsScreen(
                     user = user,
                     records = records,
-                    onBrowseSpots = { tab = MainTab.TRAVEL },
+                    onBrowseSpots = { onTabChange(MainTab.TRAVEL) },
                     onSignOut = onSignOut,
                 )
             }

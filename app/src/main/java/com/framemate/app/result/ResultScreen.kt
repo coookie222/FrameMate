@@ -56,6 +56,8 @@ fun ResultScreen(
     capturedUri: Uri,
     score: Int?,
     onRetake: () -> Unit,
+    /** 홈으로 나가기. null이면 버튼을 숨긴다 */
+    onHome: (() -> Unit)? = null,
 ) {
     var mode by rememberSaveable { mutableStateOf(CompareMode.SideBySide) }
     var blend by rememberSaveable { mutableFloatStateOf(0.5f) }
@@ -150,8 +152,15 @@ fun ResultScreen(
         }
 
         Spacer(Modifier.height(12.dp))
-        Button(onClick = onRetake, modifier = Modifier.fillMaxWidth()) {
-            Text("다시 찍기")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (onHome != null) {
+                OutlinedButton(onClick = onHome, modifier = Modifier.weight(1f)) {
+                    Text("홈으로", color = FmColors.Fg)
+                }
+            }
+            Button(onClick = onRetake, modifier = Modifier.weight(1f)) {
+                Text("다시 찍기")
+            }
         }
     }
 }
