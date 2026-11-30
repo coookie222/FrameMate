@@ -45,6 +45,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -78,6 +79,7 @@ import kotlin.coroutines.coroutineContext
 import com.framemate.app.analysis.loadReferenceBitmap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.concurrent.Executors
@@ -105,6 +107,8 @@ const val AUTO_CAPTURE_SCORE = 85
 private const val AUTO_CAPTURE_STEP_MS = 300L
 /** 자동 촬영 직전, 이보다 오래된 분석 결과로는 찍지 않음 */
 private const val AUTO_CAPTURE_MAX_RESULT_AGE_MS = 500L
+/** 자동 촬영이 실패하면 이만큼 쉬었다가 다시 시도 */
+private const val AUTO_CAPTURE_RETRY_AFTER_FAIL_MS = 2000L
 
 /**
  * 따라 찍기 카메라 화면.
@@ -250,7 +254,16 @@ fun CameraScreen(
     }
 
     // ── 촬영 (셔터 버튼 / 자동 촬영 공용) ──
-    fun capture() {
+    // 자동 촬영이 실패하면 잠깐 쉬었다가 다시 시도 (저장 공간 부족 등으로 실패가 반복될 때 토스트가 쏟아지지 않게)
+    var autoPaused by remember { mutableStateOf(false) }
+    LaunchedEffect(autoPaused) {
+        if (autoPaused) {
+            delay(AUTO_CAPTURE_RETRY_AFTER_FAIL_MS)
+            autoPaused = false
+        }
+    }
+
+    fun capture(fromAuto: Boolean = false) {
         if (isCapturing) return
         isCapturing = true
         val scoreAtShutter = analysisResult?.score
@@ -263,6 +276,7 @@ fun CameraScreen(
             },
             onFailure = { e ->
                 isCapturing = false
+                if (fromAuto) autoPaused = true
                 Toast.makeText(context, "촬영에 실패했어요: ${e.message}", Toast.LENGTH_SHORT).show()
             },
         )
@@ -274,21 +288,27 @@ fun CameraScreen(
     fun scoreIsFreshAndHigh(): Boolean =
         (analysisResult?.score ?: 0) >= AUTO_CAPTURE_SCORE &&
             SystemClock.elapsedRealtime() - analysisAt <= AUTO_CAPTURE_MAX_RESULT_AGE_MS
-    val readyForAuto = autoCapture && isResumed && !isCapturing &&
+    val readyForAuto = autoCapture && isResumed && !isCapturing && !autoPaused &&
         (analysisResult?.score ?: 0) >= AUTO_CAPTURE_SCORE
     LaunchedEffect(readyForAuto) {
         if (!readyForAuto) {
             countdown = null
             return@LaunchedEffect
         }
-        // 점수가 중간에 떨어지면 readyForAuto가 false가 되어 이 카운트다운은 자동 취소됨
-        for (n in 2 downTo 1) {
-            countdown = n
-            delay(AUTO_CAPTURE_STEP_MS)
-        }
-        countdown = null
-        // 카운트다운 사이에 화면을 벗어났거나 분석이 멈췄으면 찍지 않음
-        if (isResumed && scoreIsFreshAndHigh()) capture()
+        // 점수가 중간에 떨어지거나 화면을 벗어나면 readyForAuto가 false가 되어 이 카운트다운은 자동 취소됨.
+        // 카운트다운 사이에 분석이 늦어 결과가 오래됐으면 찍지 않고, 새 결과가 오면 카운트다운을 다시 시작함
+        runAutoCapture(
+            steps = 2,
+            stepMs = AUTO_CAPTURE_STEP_MS,
+            wait = { delay(it) },
+            onCountdown = { countdown = it },
+            canShoot = { isResumed && scoreIsFreshAndHigh() },
+            awaitFreshResult = {
+                snapshotFlow { analysisAt }
+                    .first { SystemClock.elapsedRealtime() - it <= AUTO_CAPTURE_MAX_RESULT_AGE_MS }
+            },
+            shoot = { capture(fromAuto = true) },
+        )
     }
 
     Column(

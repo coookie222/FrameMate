@@ -106,7 +106,8 @@ fun BoxScope.DefaultGuideOverlay(
     val raw = CoachingWriter.write(result, goal, praiseIndex)
         ?: if (!result.personDetected) Coaching("인물이 보이지 않아요. 화면 안에 사람이 들어오게 해 주세요.") else null
     val goodNow = raw?.good == true
-    LaunchedEffect(goodNow) { if (goodNow) praiseIndex++ }
+    // 구도가 맞았다가 벗어날 때 다음 칭찬으로 넘김 (맞는 순간 문구가 한 번 더 바뀌어 깜빡이지 않게)
+    LaunchedEffect(goodNow) { if (!goodNow) praiseIndex++ }
     val coaching = rememberHeldCoaching(raw)
 
     AnimatedContent(
