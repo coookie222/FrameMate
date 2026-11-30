@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -8,6 +10,12 @@ plugins {
 if (file("google-services.json").isFile) {
     apply(plugin = "com.google.gms.google-services")
 }
+
+// Google Maps key stays out of Git. Put MAPS_API_KEY=... in local.properties (or an env var).
+val mapsApiKey: String = Properties().apply {
+    rootProject.file("local.properties").takeIf { it.isFile }?.inputStream()?.use(::load)
+}.getProperty("MAPS_API_KEY")?.trim().orEmpty()
+    .ifBlank { System.getenv("MAPS_API_KEY")?.trim().orEmpty() }
 
 android {
     namespace = "com.framemate.app"
@@ -20,6 +28,9 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "0.1"
+
+        manifestPlaceholders["MAPS_API_KEY"] = mapsApiKey
+        buildConfigField("boolean", "HAS_MAPS_API_KEY", mapsApiKey.isNotBlank().toString())
     }
 
     buildTypes {
@@ -39,6 +50,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 
@@ -69,6 +81,9 @@ dependencies {
     implementation("androidx.camera:camera-camera2:$cameraxVersion")
     implementation("androidx.camera:camera-lifecycle:$cameraxVersion")
     implementation("androidx.camera:camera-view:$cameraxVersion")
+
+    // Google 지도 (여행지 탭)
+    implementation("com.google.maps.android:maps-compose:6.4.1")
 
     implementation("com.google.mlkit:pose-detection:18.0.0-beta5")
     testImplementation("junit:junit:4.13.2")

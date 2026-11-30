@@ -266,6 +266,8 @@ fun relativeTime(time: Long, now: Long = System.currentTimeMillis()): String {
 
 /** 앱 안에 저장된 학습 사진을 갤러리(Pictures/FrameMate)로 복사한다. */
 internal fun copyToGallery(context: Context, file: File): Boolean {
+    // 다른 기기에서 찍은 기록은 사진 파일이 이 기기에 없다. 빈 갤러리 항목을 만들지 않도록 먼저 확인.
+    if (!file.exists()) return false
     val resolver = context.contentResolver
     var pendingUri: android.net.Uri? = null
     return try {

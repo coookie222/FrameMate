@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -39,6 +40,7 @@ import com.framemate.app.photospot.PhotoSpotScreen
 import com.framemate.app.records.RecordsScreen
 import com.framemate.app.ui.components.FmBottomNav
 import com.framemate.app.ui.components.MainTab
+import com.framemate.app.ui.theme.FmColors
 import com.framemate.app.ui.theme.FrameMateTheme
 
 private object Routes {
@@ -73,7 +75,12 @@ fun FrameMateApp(
     analyzerFactory: () -> CompositionAnalyzer = { MlKitCompositionAnalyzer() },
 ) {
     val context = LocalContext.current.applicationContext
-    val practice = remember { PracticeRepository(context) }
+    // 계정이 바뀌면 저장소(캐시·Firestore 경로)도 새로 만들어 이전 사용자 기록이 보이지 않게 한다.
+    val practice = remember(userId) { PracticeRepository(context, userId) }
+    DisposableEffect(practice) {
+        val registration = practice.start()
+        onDispose { registration.remove() }
+    }
     val user = remember(userId, email) {
         User(
             email = email,
@@ -246,12 +253,15 @@ private fun MainTabs(
                     onOpenReport = { nav.navigate(Routes.report(it.id, fromCamera = false)) },
                     onSeeAllReports = { onTabChange(MainTab.RECORDS) },
                 )
-                MainTab.TRAVEL -> PhotoSpotScreen(
-                    userId = userId,
-                    email = email,
-                    onStartFollowing = onStartFollowing,
-                    onStartWithoutReference = onStartWithoutReference,
-                )
+                // 앱 바깥(MainActivity)은 어두운 테마라서, 다른 탭처럼 밝은 배경과 글자색을 깔아 준다.
+                MainTab.TRAVEL -> Surface(color = FmColors.SurfaceBase, contentColor = FmColors.Fg) {
+                    PhotoSpotScreen(
+                        userId = userId,
+                        email = email,
+                        onStartFollowing = onStartFollowing,
+                        onStartWithoutReference = onStartWithoutReference,
+                    )
+                }
                 MainTab.RECORDS -> RecordsScreen(
                     user = user,
                     records = records,
