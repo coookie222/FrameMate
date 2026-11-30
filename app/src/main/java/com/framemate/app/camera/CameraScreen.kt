@@ -128,7 +128,7 @@ private const val AUTO_CAPTURE_RETRY_AFTER_FAIL_MS = 2000L
  * - [analyzer]가 있으면 실시간 구도 분석 → 점수·코칭 표시
  * - 자동 촬영: 점수가 [AUTO_CAPTURE_SCORE] 이상으로 유지되면 카운트다운 후 촬영
  *
- * @param onReferenceSelected 새 참고 사진(앱 폴더 복사본) Uri. 해제하면 null.
+ * @param onReferenceSelected 새 참고 사진(앱 폴더 복사본) Uri. (참고 사진 켜기/끄기는 화면 안에서만 바뀌고 사진은 지우지 않음)
  * @param analyzer 구도 분석 모듈. null이면 분석 없이 카메라만 동작.
  * @param onPhotoCaptured 저장된 사진 Uri와 **셔터를 누른 순간의 구도 점수**(없으면 null).
  * @param guideOverlay 카메라 영역(2:3) 위에 그릴 가이드. UI 담당이 교체 가능.
@@ -210,13 +210,18 @@ fun CameraScreen(
     // 실제 미리보기 비율 (너비/높이). 화면 크기에 따라 정해지고, 참고 사진도 이 비율로 자른다.
     var viewAspect by remember { mutableFloatStateOf(CAMERA_ASPECT_RATIO) }
 
-    // 참고 사진이 바뀌면 미리보기와 같은 비율로 잘라서 분석 모듈에 전달
-    LaunchedEffect(referenceUri, analyzer, viewAspect) {
+    // 참고 사진 켜기/끄기. 끄면 겹치기와 참고 비교만 멈추고 사진은 그대로 기억한다 (다시 켜면 바로 돌아옴).
+    // 새 사진을 고르면 다시 켜진다.
+    var referenceOn by rememberSaveable(referenceUri) { mutableStateOf(true) }
+    val activeReference = referenceUri?.takeIf { referenceOn }
+
+    // 참고 사진이 바뀌거나 켜고 끄면 미리보기와 같은 비율로 잘라서 분석 모듈에 전달
+    LaunchedEffect(activeReference, analyzer, viewAspect) {
         if (analyzer == null) return@LaunchedEffect
         analysisResult = null
         analyzer.setReference(null) // Invalidate the previous photo before decoding the next one.
-        val bitmap = referenceUri?.let { loadReferenceBitmap(context, it, aspect = viewAspect) }
-        if (referenceUri != null && bitmap == null) {
+        val bitmap = activeReference?.let { loadReferenceBitmap(context, it, aspect = viewAspect) }
+        if (activeReference != null && bitmap == null) {
             Toast.makeText(context, "참고 사진을 분석용으로 불러오지 못했어요.", Toast.LENGTH_SHORT).show()
         }
         withContext(Dispatchers.Default) {
@@ -361,7 +366,7 @@ fun CameraScreen(
                 modifier = Modifier.fillMaxSize(),
             )
 
-            if (referenceUri != null && overlayVisible) {
+            if (activeReference != null && overlayVisible) {
                 val outline = outlineBitmap
                 if (overlayStyle == OverlayStyle.OUTLINE && outline != null) {
                     // 윤곽선 모드: 흰 선만 겹쳐서 실제 카메라 화면이 또렷하게 보임
@@ -409,7 +414,7 @@ fun CameraScreen(
                 }
             }
 
-            // 오른쪽 칩 (학습 카메라 체크 칩 자리): 가이드 · 자동 · 겹치기 방식 · 참고 해제
+            // 오른쪽 칩 (학습 카메라 체크 칩 자리): 가이드 · 자동 · 겹치기 방식 · 참고 사진 켜기/끄기
             Column(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
@@ -421,18 +426,14 @@ fun CameraScreen(
                     ToggleChip("가이드", showGuide) { showGuide = !showGuide }
                     ToggleChip("자동 촬영", autoCapture) { autoCapture = !autoCapture }
                 }
-                if (referenceUri != null) {
+                if (activeReference != null) {
                     ToggleChip(overlayStyle.label, on = true) {
                         overlayStyle = overlayStyle.next()
                     }
-                    ToggleChip("참고 해제", on = false) {
-                        scope.launch {
-                            ReferenceStore.clear(context, referenceSlot)
-                            analyzer?.setReference(null)
-                            analysisResult = null
-                            onReferenceSelected(null)
-                        }
-                    }
+                }
+                if (referenceUri != null) {
+                    // 끄면 참고 없이 찍고, 다시 켜면 같은 사진으로 돌아온다 (사진은 지우지 않음)
+                    ToggleChip("참고 사진", on = referenceOn) { referenceOn = !referenceOn }
                 }
             }
 
@@ -486,7 +487,7 @@ fun CameraScreen(
             }
 
             // 참고 사진 투명도
-            if (referenceUri != null) {
+            if (activeReference != null) {
                 Row(
                     modifier = Modifier.padding(horizontal = 40.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -538,7 +539,8 @@ fun CameraScreen(
                             model = referenceUri,
                             contentDescription = "참고 사진 변경",
                             contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize(),
+                            // 참고 사진을 꺼 두면 흐리게
+                            modifier = Modifier.fillMaxSize().alpha(if (referenceOn) 1f else 0.4f),
                         )
                     } else {
                         Text("참고\n사진", style = FmType.numeric(11f), color = FmColors.Fg3, textAlign = TextAlign.Center)
@@ -555,11 +557,11 @@ fun CameraScreen(
                 Text(
                     text = if (overlayVisible) "겹치기\n끄기" else "겹치기\n켜기",
                     style = FmType.numeric(11f),
-                    color = if (referenceUri != null) FmColors.Fg3 else FmColors.FgMuted,
+                    color = if (activeReference != null) FmColors.Fg3 else FmColors.FgMuted,
                     textAlign = TextAlign.Center,
                     modifier = Modifier
                         .size(48.dp)
-                        .clickable(enabled = referenceUri != null) { overlayVisible = !overlayVisible }
+                        .clickable(enabled = activeReference != null) { overlayVisible = !overlayVisible }
                         .wrapContentHeight(),
                 )
             }
