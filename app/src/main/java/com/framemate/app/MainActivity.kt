@@ -27,6 +27,11 @@ import com.framemate.app.analysis.ShootingGoal
 import com.framemate.app.analysis.TravelMode
 import com.framemate.app.camera.DefaultGuideOverlay
 import com.framemate.app.travel.TravelPersonGuide
+import com.framemate.app.travel.PersonPlacement
+import com.framemate.app.result.readPhotoAspect
+import androidx.compose.runtime.produceState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.framemate.app.camera.CameraPermissionGate
 import androidx.compose.ui.platform.LocalContext
 import com.framemate.app.camera.CameraScreen
@@ -53,7 +58,7 @@ class MainActivity : ComponentActivity() {
                         userId = user.uid,
                         email = user.email.orEmpty(),
                         onSignOut = { FirebaseAuth.getInstance().signOut() },
-                        followFlow = { referenceUri, slot, onExit -> FrameMateCameraFlow(referenceUri, slot, onExit) },
+                        followFlow = { referenceUri, slot, placement, onExit -> FrameMateCameraFlow(referenceUri, slot, placement, onExit) },
                     )
                 }
             }
@@ -71,6 +76,8 @@ class MainActivity : ComponentActivity() {
 fun FrameMateCameraFlow(
     initialReferenceUri: Uri?,
     slot: ReferenceSlot = ReferenceSlot.FOLLOW,
+    /** 포토스팟에 저장된 실루엣 인물 위치 (참고 사진 원본 기준). 없으면 자동 위치 */
+    placement: PersonPlacement? = null,
     /** 결과 화면의 "홈으로". null이면 버튼을 숨긴다 */
     onExit: (() -> Unit)? = null,
 ) {
@@ -100,8 +107,17 @@ fun FrameMateCameraFlow(
     var silhouetteDx by rememberSaveable(referenceUri) { mutableFloatStateOf(0f) }
     var silhouetteDy by rememberSaveable(referenceUri) { mutableFloatStateOf(0f) }
     var silhouetteScale by rememberSaveable(referenceUri) { mutableFloatStateOf(1f) }
+    // 포토스팟 인물 위치는 포토스팟에서 고른 그 사진일 때만 쓴다 (카메라에서 다른 사진을 고르면 자동 위치)
+    val activePlacement = placement?.takeIf { referenceUri == initialReferenceUri }
+    // 위치 변환에 필요한 참고 사진 원본의 세로 ÷ 가로
+    val photoAspect by produceState<Float?>(null, referenceUri) {
+        value = referenceUri?.let { uri -> withContext(Dispatchers.IO) { readPhotoAspect(context, uri) } }?.let { 1f / it }
+    }
     if (analyzer is TravelSceneAnalyzer) {
         DeviceRollEffect { analyzer.setDeviceRoll(it) }
+        LaunchedEffect(analyzer, activePlacement, photoAspect) {
+            analyzer.setPlacement(activePlacement, photoAspect)
+        }
         // 값이 바뀔 때마다 분석기에 전달 (키로 넣어야 바뀔 때 다시 실행됨)
         LaunchedEffect(analyzer, travelMode, showSilhouette, silhouetteScale, silhouetteDx, silhouetteDy) {
             analyzer.setPersonGuide(travelMode, showSilhouette, silhouetteScale, silhouetteDx, silhouetteDy)

@@ -43,6 +43,9 @@ class TravelSceneAnalyzer(private val inner: CompositionAnalyzer) : CompositionA
     @Volatile private var silhouetteOffsetX = 0f
     @Volatile private var silhouetteOffsetY = 0f
     @Volatile private var silhouetteScale = 1f
+    // 포토스팟에 저장된 인물 위치 (참고 사진 원본 기준)와 그 사진의 세로 ÷ 가로
+    @Volatile private var placement: PersonPlacement? = null
+    @Volatile private var placementPhotoAspect: Float? = null
 
     // 분석 스레드에서만 쓰는 흔들림 줄이기 상태
     private var smoothVersion = -1L
@@ -67,6 +70,15 @@ class TravelSceneAnalyzer(private val inner: CompositionAnalyzer) : CompositionA
         silhouetteScale = scale
         silhouetteOffsetX = offsetX
         silhouetteOffsetY = offsetY
+    }
+
+    /**
+     * 포토스팟에 저장된 인물 위치. 있으면 실루엣 자동 위치보다 먼저 쓴다.
+     * @param photoAspect 참고 사진 **원본**의 세로 ÷ 가로 (아직 모르면 null → 자동 위치)
+     */
+    fun setPlacement(placement: PersonPlacement?, photoAspect: Float?) {
+        this.placement = placement
+        placementPhotoAspect = photoAspect
     }
 
     override fun setGoal(goal: ShootingGoal) {
@@ -141,7 +153,13 @@ class TravelSceneAnalyzer(private val inner: CompositionAnalyzer) : CompositionA
     private fun personGuide(referencePerson: PersonFrame?, ref: EdgeMap?, aspect: Float): PersonGuide {
         val mode = modeChoice ?: if (referencePerson != null) TravelMode.WITH_PERSON else TravelMode.SCENERY
         if (mode == TravelMode.SCENERY) return PersonGuide(mode, null, null)
-        val base = SilhouettePlanner.plan(referencePerson?.upperBody(), ref, aspect)
+        // 포토스팟 인물 위치는 참고 사진이 있을 때만 (원본 기준 → 화면 기준으로 변환, aspect는 화면 세로 ÷ 가로)
+        val fromSpot = if (ref != null) {
+            val p = placement
+            val photoAspect = placementPhotoAspect
+            if (p != null && photoAspect != null) SilhouettePlanner.fromPlacement(p, photoAspect, aspect) else null
+        } else null
+        val base = SilhouettePlanner.plan(referencePerson?.upperBody(), ref, aspect, placement = fromSpot)
         val target = if (silhouetteVisible) {
             SilhouettePlanner.adjusted(base, silhouetteScale, silhouetteOffsetX, silhouetteOffsetY)
         } else null

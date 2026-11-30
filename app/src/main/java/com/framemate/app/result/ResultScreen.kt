@@ -188,7 +188,8 @@ private fun LabeledPhoto(uri: Uri, label: String, aspect: Float, modifier: Modif
 }
 
 /** 사진 파일의 너비/높이 비율 (EXIF 회전 반영). 읽지 못하면 null. */
-private fun readPhotoAspect(context: Context, uri: Uri): Float? = runCatching {
+/** 사진의 너비 ÷ 높이 (EXIF 회전 반영). 읽을 수 없으면 null */
+internal fun readPhotoAspect(context: Context, uri: Uri): Float? = runCatching {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
     val rotation = context.contentResolver.openInputStream(uri)?.use {

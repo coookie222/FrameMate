@@ -26,6 +26,7 @@ import androidx.navigation.navArgument
 import com.framemate.app.analysis.CompositionAnalyzer
 import com.framemate.app.analysis.MlKitCompositionAnalyzer
 import com.framemate.app.camera.ReferenceSlot
+import com.framemate.app.travel.PersonPlacement
 import com.framemate.app.data.PracticeRecord
 import com.framemate.app.data.PracticeRepository
 import com.framemate.app.data.User
@@ -71,7 +72,7 @@ fun FrameMateApp(
     userId: String,
     email: String,
     onSignOut: () -> Unit,
-    followFlow: @Composable (referenceUri: Uri?, slot: ReferenceSlot, onExit: () -> Unit) -> Unit,
+    followFlow: @Composable (referenceUri: Uri?, slot: ReferenceSlot, placement: PersonPlacement?, onExit: () -> Unit) -> Unit,
     analyzerFactory: () -> CompositionAnalyzer = { MlKitCompositionAnalyzer() },
 ) {
     val context = LocalContext.current.applicationContext
@@ -101,7 +102,7 @@ private fun AppNavHost(
     user: User,
     practice: PracticeRepository,
     onSignOut: () -> Unit,
-    followFlow: @Composable (referenceUri: Uri?, slot: ReferenceSlot, onExit: () -> Unit) -> Unit,
+    followFlow: @Composable (referenceUri: Uri?, slot: ReferenceSlot, placement: PersonPlacement?, onExit: () -> Unit) -> Unit,
     analyzerFactory: () -> CompositionAnalyzer,
 ) {
     val nav = rememberNavController()
@@ -111,6 +112,8 @@ private fun AppNavHost(
     var followSlot by rememberSaveable { mutableStateOf(ReferenceSlot.FOLLOW) }
     // 하단 탭 상태를 여기서 들고 있어서, 촬영 결과 화면의 "홈으로"가 홈 탭으로 돌아갈 수 있다
     var mainTab by rememberSaveable { mutableStateOf(MainTab.HOME) }
+    // 포토스팟에 저장된 실루엣 인물 위치 [x, y, 어깨 너비] (없으면 null)
+    var followPlacement by rememberSaveable { mutableStateOf<FloatArray?>(null) }
 
     NavHost(nav, startDestination = Routes.MAIN) {
         composable(Routes.MAIN) {
@@ -123,18 +126,21 @@ private fun AppNavHost(
                 tab = mainTab,
                 onTabChange = { mainTab = it },
                 onSignOut = onSignOut,
-                onStartFollowing = { uri ->
+                onStartFollowing = { uri, placement ->
                     followReferenceUri = uri
+                    followPlacement = placement?.let { floatArrayOf(it.shoulderX, it.shoulderY, it.shoulderWidth) }
                     followSlot = ReferenceSlot.PHOTO_SPOT
                     nav.navigate(Routes.FOLLOW)
                 },
                 onStartWithoutReference = {
                     followReferenceUri = null
+                    followPlacement = null
                     followSlot = ReferenceSlot.PHOTO_SPOT
                     nav.navigate(Routes.FOLLOW)
                 },
                 onStartFollowFromHome = {
                     followReferenceUri = null
+                    followPlacement = null
                     followSlot = ReferenceSlot.FOLLOW
                     nav.navigate(Routes.FOLLOW)
                 },
@@ -205,7 +211,8 @@ private fun AppNavHost(
 
         composable(Routes.FOLLOW) {
             // 따라 찍기도 학습 카메라와 같은 밝은 앱 테마를 쓴다
-            followFlow(followReferenceUri, followSlot) {
+            val placement = followPlacement?.takeIf { it.size == 3 }?.let { PersonPlacement(it[0], it[1], it[2]) }
+            followFlow(followReferenceUri, followSlot, placement) {
                 // 촬영 결과 화면 "홈으로": 홈 탭으로 바꾸고 메인 화면까지 돌아감
                 mainTab = MainTab.HOME
                 nav.popBackStack(Routes.MAIN, inclusive = false)
@@ -224,7 +231,7 @@ private fun MainTabs(
     tab: MainTab,
     onTabChange: (MainTab) -> Unit,
     onSignOut: () -> Unit,
-    onStartFollowing: (Uri) -> Unit,
+    onStartFollowing: (Uri, PersonPlacement?) -> Unit,
     /** 포토스팟 탭의 "바로 촬영" */
     onStartWithoutReference: () -> Unit,
     /** 홈의 "따라 찍기" */
