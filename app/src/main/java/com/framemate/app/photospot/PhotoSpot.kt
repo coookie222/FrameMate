@@ -25,8 +25,16 @@ data class PhotoSpot(
     val placement: String = "",
     /** 공유 사진 출처 표기 (예: 사진: 작가 · CC BY-SA 4.0 · Wikimedia Commons). 콘솔에서만 넣는다. */
     val imageCredit: String = "",
+    /**
+     * 카메라 실루엣이 설 자리 (KAN-26). 셋 다 참고 사진 원본 기준 0~1이고, 없으면 카메라가 자동 위치를 쓴다.
+     * personX·personY는 어깨선 가운데, personSize는 사진 너비 대비 어깨 너비.
+     */
+    val personX: Double? = null,
+    val personY: Double? = null,
+    val personSize: Double? = null,
 ) {
     val hasLocation: Boolean get() = latitude != null && longitude != null
+    val hasPersonPosition: Boolean get() = personX != null && personY != null && personSize != null
 }
 
 /** 위도·경도 문자열을 검사한다. 둘 다 비었으면 위치 없음(null to null)으로 본다. */
@@ -37,6 +45,21 @@ fun parseCoordinates(latText: String, lngText: String): Pair<Double?, Double?>? 
     val latValue = lat.toDoubleOrNull()?.takeIf { it in -90.0..90.0 } ?: return null
     val lngValue = lng.toDoubleOrNull()?.takeIf { it in -180.0..180.0 } ?: return null
     return latValue to lngValue
+}
+
+/**
+ * 인물 위치 문자열을 검사한다. 셋 다 비었으면 위치 없음(null, null, null)으로 본다.
+ * 일부만 넣었거나 숫자가 아니거나 범위(위치 0~1, 어깨 너비 0 초과 1 이하)를 벗어나면 null.
+ */
+fun parsePersonPosition(xText: String, yText: String, sizeText: String): Triple<Double?, Double?, Double?>? {
+    val x = xText.trim()
+    val y = yText.trim()
+    val size = sizeText.trim()
+    if (x.isEmpty() && y.isEmpty() && size.isEmpty()) return Triple(null, null, null)
+    val xValue = x.toDoubleOrNull()?.takeIf { it in 0.0..1.0 } ?: return null
+    val yValue = y.toDoubleOrNull()?.takeIf { it in 0.0..1.0 } ?: return null
+    val sizeValue = size.toDoubleOrNull()?.takeIf { it > 0.0 && it <= 1.0 } ?: return null
+    return Triple(xValue, yValue, sizeValue)
 }
 
 /** Firestore stores shared metadata and HTTPS image URLs; picked photos stay on this device. */
@@ -69,6 +92,9 @@ class PhotoSpotRepository(context: Context) {
                     direction = doc.getString("direction").orEmpty(),
                     placement = doc.getString("placement").orEmpty(),
                     imageCredit = doc.getString("imageCredit").orEmpty(),
+                    personX = doc.getDouble("personX"),
+                    personY = doc.getDouble("personY"),
+                    personSize = doc.getDouble("personSize"),
                 )
             }
             val remoteIds = remote.mapTo(mutableSetOf()) { it.id }
@@ -85,6 +111,9 @@ class PhotoSpotRepository(context: Context) {
             "longitude" to spot.longitude,
             "direction" to spot.direction,
             "placement" to spot.placement,
+            "personX" to spot.personX,
+            "personY" to spot.personY,
+            "personSize" to spot.personSize,
         )
         val task = if (spot.createdBy.isNotBlank()) {
             if (spot.createdBy != userId) {
