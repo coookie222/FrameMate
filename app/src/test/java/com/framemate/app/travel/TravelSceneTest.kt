@@ -328,3 +328,37 @@ class SilhouetteTest {
         assertEquals("실루엣 자리에 서 주세요", TravelCoachingWriter.write(s).title)
     }
 }
+
+class PlacementTest {
+    @Test fun samePhotoAspectKeepsPosition() {
+        // 원본도 화면도 세로 2:3 → 자르지 않음
+        val u = SilhouettePlanner.fromPlacement(PersonPlacement(0.3f, 0.6f, 0.15f), photoAspect = 1.5f, viewAspect = 1.5f)!!
+        assertEquals(0.3f, u.centerX, 0.001f)
+        assertEquals(0.6f, u.shoulderY, 0.001f)
+        assertEquals(0.15f, u.shoulderWidth, 0.001f)
+        assertTrue(u.crownY < u.shoulderY)
+    }
+
+    @Test fun widePhotoCropsSides() {
+        // 정사각형 사진을 세로 2:3 화면에 → 좌우가 잘림 (가운데 2/3만 보임)
+        val u = SilhouettePlanner.fromPlacement(PersonPlacement(0.5f, 0.5f, 0.2f), photoAspect = 1f, viewAspect = 1.5f)!!
+        assertEquals(0.5f, u.centerX, 0.001f)
+        assertEquals(0.5f, u.shoulderY, 0.001f)
+        assertEquals(0.3f, u.shoulderWidth, 0.001f) // 잘린 너비 기준이라 1.5배
+        // 잘린 왼쪽(원본 x < 1/6)에 선 사람은 화면 밖이라 자동 위치
+        assertNull(SilhouettePlanner.fromPlacement(PersonPlacement(0.1f, 0.5f, 0.1f), 1f, 1.5f))
+    }
+
+    @Test fun tallPhotoCropsTopAndBottom() {
+        // 세로 2:1 사진을 2:3 화면에 → 위아래가 잘림
+        val u = SilhouettePlanner.fromPlacement(PersonPlacement(0.5f, 0.5f, 0.1f), photoAspect = 2f, viewAspect = 1.5f)!!
+        assertEquals(0.5f, u.shoulderY, 0.001f)
+        assertEquals(0.1f, u.shoulderWidth, 0.001f)
+    }
+
+    @Test fun placementWinsOverReferencePerson() {
+        val fromSpot = UpperBody(0.7f, 0.4f, 0.48f, 0.15f)
+        val inPhoto = UpperBody(0.3f, 0.4f, 0.48f, 0.15f)
+        assertEquals(fromSpot, SilhouettePlanner.plan(inPhoto, null, 1.5f, placement = fromSpot))
+    }
+}
