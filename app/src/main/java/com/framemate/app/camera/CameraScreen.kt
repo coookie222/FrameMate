@@ -236,7 +236,8 @@ fun CameraScreen(
         analysisResult = null
     }
 
-    var overlayAlpha by rememberSaveable { mutableFloatStateOf(0.5f) }
+    // 참고 사진 기본 투명도 35% (50%는 실제 카메라 화면이 잘 안 보여서 낮춤)
+    var overlayAlpha by rememberSaveable { mutableFloatStateOf(0.35f) }
     var overlayVisible by rememberSaveable { mutableStateOf(true) }
     // 겹치기 방식: 원본(기본) → 윤곽선 → 흑백 순서로 바뀜
     var overlayStyle by rememberSaveable { mutableStateOf(OverlayStyle.ORIGINAL) }
