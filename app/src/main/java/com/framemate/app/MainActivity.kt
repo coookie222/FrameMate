@@ -46,7 +46,7 @@ class MainActivity : ComponentActivity() {
                         userId = user.uid,
                         email = user.email.orEmpty(),
                         onSignOut = { FirebaseAuth.getInstance().signOut() },
-                        followFlow = { referenceUri, slot -> FrameMateCameraFlow(referenceUri, slot) },
+                        followFlow = { referenceUri, slot, onExit -> FrameMateCameraFlow(referenceUri, slot, onExit) },
                     )
                 }
             }
@@ -64,6 +64,8 @@ class MainActivity : ComponentActivity() {
 fun FrameMateCameraFlow(
     initialReferenceUri: Uri?,
     slot: ReferenceSlot = ReferenceSlot.FOLLOW,
+    /** 결과 화면의 "홈으로". null이면 버튼을 숨긴다 */
+    onExit: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     // 포토스팟에서 고른 사진이 있으면 그 사진, 없으면 들어온 곳(slot)에서 마지막으로 쓰던 참고 사진을 이어서 사용.
@@ -106,6 +108,7 @@ fun FrameMateCameraFlow(
                 referenceUri = referenceUri,
                 capturedUri = captured,
                 score = capturedScore,
+                onHome = onExit,
                 onRetake = {
                     capturedUri = null
                     capturedScore = null
