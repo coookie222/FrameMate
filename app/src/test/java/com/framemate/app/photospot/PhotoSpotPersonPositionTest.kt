@@ -39,4 +39,17 @@ class PhotoSpotPersonPositionTest {
         assertTrue(PhotoSpot(name = "a", location = "", personX = 0.5, personY = 0.5, personSize = 0.2).hasPersonPosition)
         assertFalse(PhotoSpot(name = "a", location = "", personX = 0.5, personY = 0.5).hasPersonPosition)
     }
+
+    @Test
+    fun `쉼표 소수점도 읽는다`() {
+        assertEquals(Triple(0.5, 0.25, 0.1), parsePersonPosition("0,5", "0,25", "0,1"))
+    }
+
+    @Test
+    fun `저장된 값은 셋 다 범위 안일 때만 쓴다`() {
+        assertEquals(Triple(0.75, 0.66, 0.12), validPersonPosition(0.75, 0.66, 0.12))
+        assertNull(validPersonPosition(75.0, 0.66, 0.12))
+        assertNull(validPersonPosition(0.75, 0.66, null))
+        assertNull(validPersonPosition(0.75, 0.66, 0.0))
+    }
 }

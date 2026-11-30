@@ -39,8 +39,8 @@ data class PhotoSpot(
 
 /** 위도·경도 문자열을 검사한다. 둘 다 비었으면 위치 없음(null to null)으로 본다. */
 fun parseCoordinates(latText: String, lngText: String): Pair<Double?, Double?>? {
-    val lat = latText.trim()
-    val lng = lngText.trim()
+    val lat = latText.toDecimalText()
+    val lng = lngText.toDecimalText()
     if (lat.isEmpty() && lng.isEmpty()) return null to null
     val latValue = lat.toDoubleOrNull()?.takeIf { it in -90.0..90.0 } ?: return null
     val lngValue = lng.toDoubleOrNull()?.takeIf { it in -180.0..180.0 } ?: return null
@@ -52,15 +52,25 @@ fun parseCoordinates(latText: String, lngText: String): Pair<Double?, Double?>? 
  * 일부만 넣었거나 숫자가 아니거나 범위(위치 0~1, 어깨 너비 0 초과 1 이하)를 벗어나면 null.
  */
 fun parsePersonPosition(xText: String, yText: String, sizeText: String): Triple<Double?, Double?, Double?>? {
-    val x = xText.trim()
-    val y = yText.trim()
-    val size = sizeText.trim()
+    val x = xText.toDecimalText()
+    val y = yText.toDecimalText()
+    val size = sizeText.toDecimalText()
     if (x.isEmpty() && y.isEmpty() && size.isEmpty()) return Triple(null, null, null)
-    val xValue = x.toDoubleOrNull()?.takeIf { it in 0.0..1.0 } ?: return null
-    val yValue = y.toDoubleOrNull()?.takeIf { it in 0.0..1.0 } ?: return null
-    val sizeValue = size.toDoubleOrNull()?.takeIf { it > 0.0 && it <= 1.0 } ?: return null
-    return Triple(xValue, yValue, sizeValue)
+    return validPersonPosition(x.toDoubleOrNull(), y.toDoubleOrNull(), size.toDoubleOrNull())
 }
+
+/**
+ * 세 값이 모두 범위(위치 0~1, 어깨 너비 0 초과 1 이하) 안이면 그대로, 아니면 null.
+ * Firestore 콘솔에서 직접 넣은 값(예: 0.75 대신 75)도 이걸로 걸러서 카메라가 자동 위치를 쓰게 한다.
+ */
+fun validPersonPosition(x: Double?, y: Double?, size: Double?): Triple<Double, Double, Double>? {
+    if (x == null || y == null || size == null) return null
+    if (x !in 0.0..1.0 || y !in 0.0..1.0 || size <= 0.0 || size > 1.0) return null
+    return Triple(x, y, size)
+}
+
+/** 키보드에 따라 소수점이 쉼표(0,5)로 들어오기도 해서 점으로 바꿔 읽는다. */
+private fun String.toDecimalText(): String = trim().replace(',', '.')
 
 /** Firestore stores shared metadata and HTTPS image URLs; picked photos stay on this device. */
 class PhotoSpotRepository(context: Context) {
@@ -80,6 +90,7 @@ class PhotoSpotRepository(context: Context) {
                 val url = doc.getString("imageUrl")?.takeIf { it.startsWith("https://") }
                 val uri = localImages.getString(doc.id, null)?.let(Uri::parse)
                     ?: legacySpots().firstOrNull { it.id == doc.id }?.referenceUri
+                val person = validPersonPosition(doc.getDouble("personX"), doc.getDouble("personY"), doc.getDouble("personSize"))
                 PhotoSpot(
                     id = doc.id,
                     name = name,
@@ -92,9 +103,9 @@ class PhotoSpotRepository(context: Context) {
                     direction = doc.getString("direction").orEmpty(),
                     placement = doc.getString("placement").orEmpty(),
                     imageCredit = doc.getString("imageCredit").orEmpty(),
-                    personX = doc.getDouble("personX"),
-                    personY = doc.getDouble("personY"),
-                    personSize = doc.getDouble("personSize"),
+                    personX = person?.first,
+                    personY = person?.second,
+                    personSize = person?.third,
                 )
             }
             val remoteIds = remote.mapTo(mutableSetOf()) { it.id }
