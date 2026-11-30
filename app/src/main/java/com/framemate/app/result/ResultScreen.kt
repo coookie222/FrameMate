@@ -60,7 +60,8 @@ fun ResultScreen(
     onHome: (() -> Unit)? = null,
 ) {
     var mode by rememberSaveable { mutableStateOf(CompareMode.SideBySide) }
-    var blend by rememberSaveable { mutableFloatStateOf(0.5f) }
+    // 겹쳐 보기: 내 사진 65% 위에 참고 사진이 35% 비치게 시작 (카메라 참고 사진 기본 투명도 35%와 맞춤)
+    var blend by rememberSaveable { mutableFloatStateOf(0.65f) }
 
     BackHandler(onBack = onRetake)
 
