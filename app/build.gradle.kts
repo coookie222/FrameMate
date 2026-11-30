@@ -1,8 +1,21 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
+
+// Firebase config stays out of Git. Apply the plugin only on machines that have it.
+if (file("google-services.json").isFile) {
+    apply(plugin = "com.google.gms.google-services")
+}
+
+// Google Maps key stays out of Git. Put MAPS_API_KEY=... in local.properties (or an env var).
+val mapsApiKey: String = Properties().apply {
+    rootProject.file("local.properties").takeIf { it.isFile }?.inputStream()?.use(::load)
+}.getProperty("MAPS_API_KEY")?.trim().orEmpty()
+    .ifBlank { System.getenv("MAPS_API_KEY")?.trim().orEmpty() }
 
 android {
     namespace = "com.framemate.app"
@@ -15,6 +28,9 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "0.1"
+
+        manifestPlaceholders["MAPS_API_KEY"] = mapsApiKey
+        buildConfigField("boolean", "HAS_MAPS_API_KEY", mapsApiKey.isNotBlank().toString())
     }
 
     buildTypes {
@@ -34,11 +50,17 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 
 dependencies {
     val cameraxVersion = "1.4.1"
+
+    // Firebase SDK versions are managed together through the Firebase BoM.
+    implementation(platform("com.google.firebase:firebase-bom:34.1.0"))
+    implementation("com.google.firebase:firebase-firestore")
+    implementation("com.google.firebase:firebase-auth")
 
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.activity:activity-compose:1.9.3")
@@ -59,6 +81,9 @@ dependencies {
     implementation("androidx.camera:camera-camera2:$cameraxVersion")
     implementation("androidx.camera:camera-lifecycle:$cameraxVersion")
     implementation("androidx.camera:camera-view:$cameraxVersion")
+
+    // Google 지도 (여행지 탭)
+    implementation("com.google.maps.android:maps-compose:6.4.1")
 
     implementation("com.google.mlkit:pose-detection:18.0.0-beta5")
     testImplementation("junit:junit:4.13.2")

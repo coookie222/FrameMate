@@ -4,24 +4,26 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.BackHandler
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import com.framemate.app.auth.FirebaseAuthGate
 import com.framemate.app.analysis.CompositionAnalyzer
 import com.framemate.app.analysis.MlKitCompositionAnalyzer
 import androidx.compose.runtime.DisposableEffect
 import com.framemate.app.camera.CameraPermissionGate
 import com.framemate.app.camera.CameraScreen
-import com.framemate.app.photospot.PhotoSpotScreen
 import com.framemate.app.navigation.FrameMateApp
 import com.framemate.app.result.ResultScreen
+import com.google.firebase.auth.FirebaseAuth
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -32,8 +34,16 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
         )
         setContent {
-            // 홈 · 학습 · 내 기록 화면 연결은 FrameMateApp, 따라 찍기는 아래 FrameMateCameraFlow
-            FrameMateApp(followFlow = { FrameMateCameraFlow() })
+            MaterialTheme(colorScheme = darkColorScheme()) {
+                FirebaseAuthGate { user ->
+                    FrameMateApp(
+                        userId = user.uid,
+                        email = user.email.orEmpty(),
+                        onSignOut = { FirebaseAuth.getInstance().signOut() },
+                        followFlow = { referenceUri -> FrameMateCameraFlow(referenceUri) },
+                    )
+                }
+            }
         }
     }
 }
@@ -45,55 +55,36 @@ class MainActivity : ComponentActivity() {
  * 여기서는 상태 몇 개로 화면만 전환한다.
  */
 @Composable
-fun FrameMateCameraFlow() {
-    var referenceUri by rememberSaveable { mutableStateOf<Uri?>(null) }
+fun FrameMateCameraFlow(initialReferenceUri: Uri?) {
+    var referenceUri by rememberSaveable(initialReferenceUri) { mutableStateOf(initialReferenceUri) }
     var capturedUri by rememberSaveable { mutableStateOf<Uri?>(null) }
     var capturedScore by rememberSaveable { mutableStateOf<Int?>(null) }
-    var showCamera by rememberSaveable { mutableStateOf(false) }
-
-    BackHandler(enabled = showCamera && capturedUri == null) {
-        showCamera = false
-        referenceUri = null
-    }
 
     val analyzer: CompositionAnalyzer = remember { MlKitCompositionAnalyzer() }
     DisposableEffect(analyzer) { onDispose { analyzer.close() } }
 
-    if (!showCamera) {
-        PhotoSpotScreen(
-            onStartFollowing = { uri ->
-                referenceUri = uri
-                showCamera = true
-            },
-            onStartWithoutReference = {
-                referenceUri = null
-                showCamera = true
-            },
-        )
-    } else {
-        CameraPermissionGate {
-            val captured = capturedUri
-            if (captured == null) {
-                CameraScreen(
-                    referenceUri = referenceUri,
-                    analyzer = analyzer,
-                    onReferenceSelected = { referenceUri = it },
-                    onPhotoCaptured = { uri, score ->
-                        capturedUri = uri
-                        capturedScore = score
-                    },
-                )
-            } else {
-                ResultScreen(
-                    referenceUri = referenceUri,
-                    capturedUri = captured,
-                    score = capturedScore,
-                    onRetake = {
-                        capturedUri = null
-                        capturedScore = null
-                    },
-                )
-            }
+    CameraPermissionGate {
+        val captured = capturedUri
+        if (captured == null) {
+            CameraScreen(
+                referenceUri = referenceUri,
+                analyzer = analyzer,
+                onReferenceSelected = { referenceUri = it },
+                onPhotoCaptured = { uri, score ->
+                    capturedUri = uri
+                    capturedScore = score
+                },
+            )
+        } else {
+            ResultScreen(
+                referenceUri = referenceUri,
+                capturedUri = captured,
+                score = capturedScore,
+                onRetake = {
+                    capturedUri = null
+                    capturedScore = null
+                },
+            )
         }
     }
 }
