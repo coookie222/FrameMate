@@ -20,7 +20,6 @@ import com.framemate.app.analysis.CompositionAnalyzer
 import com.framemate.app.analysis.MlKitCompositionAnalyzer
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.foundation.layout.BoxScope
 import com.framemate.app.analysis.CompositionResult
@@ -102,7 +101,10 @@ fun FrameMateCameraFlow(
     var silhouetteDy by rememberSaveable(referenceUri) { mutableFloatStateOf(0f) }
     if (analyzer is TravelSceneAnalyzer) {
         DeviceRollEffect { analyzer.setDeviceRoll(it) }
-        SideEffect { analyzer.setPersonGuide(travelMode, showSilhouette, silhouetteDx, silhouetteDy) }
+        // 값이 바뀔 때마다 분석기에 전달 (키로 넣어야 바뀔 때 다시 실행됨)
+        LaunchedEffect(analyzer, travelMode, showSilhouette, silhouetteDx, silhouetteDy) {
+            analyzer.setPersonGuide(travelMode, showSilhouette, silhouetteDx, silhouetteDy)
+        }
     }
     val guideOverlay: @Composable BoxScope.(CompositionResult?, Boolean, ShootingGoal) -> Unit = { result, showGrid, goal ->
         val scene = result?.scene
