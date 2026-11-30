@@ -99,11 +99,12 @@ fun FrameMateCameraFlow(
     var showSilhouette by rememberSaveable(referenceUri) { mutableStateOf(true) }
     var silhouetteDx by rememberSaveable(referenceUri) { mutableFloatStateOf(0f) }
     var silhouetteDy by rememberSaveable(referenceUri) { mutableFloatStateOf(0f) }
+    var silhouetteScale by rememberSaveable(referenceUri) { mutableFloatStateOf(1f) }
     if (analyzer is TravelSceneAnalyzer) {
         DeviceRollEffect { analyzer.setDeviceRoll(it) }
         // 값이 바뀔 때마다 분석기에 전달 (키로 넣어야 바뀔 때 다시 실행됨)
-        LaunchedEffect(analyzer, travelMode, showSilhouette, silhouetteDx, silhouetteDy) {
-            analyzer.setPersonGuide(travelMode, showSilhouette, silhouetteDx, silhouetteDy)
+        LaunchedEffect(analyzer, travelMode, showSilhouette, silhouetteScale, silhouetteDx, silhouetteDy) {
+            analyzer.setPersonGuide(travelMode, showSilhouette, silhouetteScale, silhouetteDx, silhouetteDy)
         }
     }
     val guideOverlay: @Composable BoxScope.(CompositionResult?, Boolean, ShootingGoal) -> Unit = { result, showGrid, goal ->
@@ -115,11 +116,13 @@ fun FrameMateCameraFlow(
             TravelPersonGuide(
                 scene = scene,
                 showSilhouette = showSilhouette,
+                scale = silhouetteScale,
                 offsetX = silhouetteDx,
                 offsetY = silhouetteDy,
                 onModeChange = { travelMode = it },
                 onShowSilhouetteChange = { showSilhouette = it },
-                onOffsetChange = { dx, dy ->
+                onTransform = { k, dx, dy ->
+                    silhouetteScale = k
                     silhouetteDx = dx
                     silhouetteDy = dy
                 },

@@ -42,6 +42,7 @@ class TravelSceneAnalyzer(private val inner: CompositionAnalyzer) : CompositionA
     @Volatile private var silhouetteVisible = true
     @Volatile private var silhouetteOffsetX = 0f
     @Volatile private var silhouetteOffsetY = 0f
+    @Volatile private var silhouetteScale = 1f
 
     // 분석 스레드에서만 쓰는 흔들림 줄이기 상태
     private var smoothVersion = -1L
@@ -57,11 +58,13 @@ class TravelSceneAnalyzer(private val inner: CompositionAnalyzer) : CompositionA
      * 인물 안내 설정.
      * @param mode 촬영 모드. null이면 자동 (참고 사진에 인물이 있으면 "인물과 함께")
      * @param showSilhouette "인물과 함께"에서 실루엣 자리를 안내할지
+     * @param scale 사용자가 두 손가락으로 조절한 실루엣 크기 배율
      * @param offsetX 사용자가 실루엣을 옮긴 거리 (화면 비율)
      */
-    fun setPersonGuide(mode: TravelMode?, showSilhouette: Boolean, offsetX: Float, offsetY: Float) {
+    fun setPersonGuide(mode: TravelMode?, showSilhouette: Boolean, scale: Float, offsetX: Float, offsetY: Float) {
         modeChoice = mode
         silhouetteVisible = showSilhouette
+        silhouetteScale = scale
         silhouetteOffsetX = offsetX
         silhouetteOffsetY = offsetY
     }
@@ -139,7 +142,9 @@ class TravelSceneAnalyzer(private val inner: CompositionAnalyzer) : CompositionA
         val mode = modeChoice ?: if (referencePerson != null) TravelMode.WITH_PERSON else TravelMode.SCENERY
         if (mode == TravelMode.SCENERY) return PersonGuide(mode, null, null)
         val base = SilhouettePlanner.plan(referencePerson?.upperBody(), ref, aspect)
-        val target = if (silhouetteVisible) SilhouettePlanner.moved(base, silhouetteOffsetX, silhouetteOffsetY) else null
+        val target = if (silhouetteVisible) {
+            SilhouettePlanner.adjusted(base, silhouetteScale, silhouetteOffsetX, silhouetteOffsetY)
+        } else null
         return PersonGuide(mode, base, target)
     }
 

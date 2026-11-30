@@ -88,6 +88,24 @@ object SilhouettePlanner {
         )
     }
 
+    /** 사용자가 두 손가락으로 조절할 수 있는 실루엣 크기 배율 범위 */
+    const val MIN_SCALE = 0.5f
+    const val MAX_SCALE = 2.5f
+
+    /**
+     * 어깨선 가운데를 기준으로 실루엣 크기를 [scale]배로 바꾼다 ([MIN_SCALE]~[MAX_SCALE]로 제한).
+     * 머리~어깨 길이와 어깨 폭이 함께 커지고 작아진다.
+     */
+    fun scaled(base: UpperBody, scale: Float): UpperBody {
+        val k = scale.coerceIn(MIN_SCALE, MAX_SCALE)
+        val s = base.headToShoulder * k
+        return base.copy(crownY = base.shoulderY - s, shoulderWidth = base.shoulderWidth * k)
+    }
+
+    /** 크기 조절([scale]) 후 옮기기([dx], [dy]). 화면에 보이는 최종 실루엣 */
+    fun adjusted(base: UpperBody, scale: Float, dx: Float, dy: Float): UpperBody =
+        moved(scaled(base, scale), dx, dy)
+
     /** 사용자가 끌어서 옮긴 만큼([dx], [dy], 화면 비율) 실루엣을 옮긴다. 머리·어깨가 화면 밖으로는 안 나간다 */
     fun moved(base: UpperBody, dx: Float, dy: Float): UpperBody {
         val halfW = base.shoulderWidth / 2

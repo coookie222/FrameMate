@@ -362,3 +362,35 @@ class PlacementTest {
         assertEquals(fromSpot, SilhouettePlanner.plan(inPhoto, null, 1.5f, placement = fromSpot))
     }
 }
+
+class SilhouetteScaleTest {
+    private val base = UpperBody(0.5f, 0.4f, 0.48f, 0.2f)
+
+    @Test fun scalingKeepsShoulderLine() {
+        val big = SilhouettePlanner.scaled(base, 2f)
+        assertEquals(0.48f, big.shoulderY, 0.0001f)
+        assertEquals(0.16f, big.headToShoulder, 0.0001f)
+        assertEquals(0.4f, big.shoulderWidth, 0.0001f)
+    }
+
+    @Test fun scaleIsLimited() {
+        assertEquals(base.headToShoulder * SilhouettePlanner.MAX_SCALE, SilhouettePlanner.scaled(base, 10f).headToShoulder, 0.0001f)
+        assertEquals(base.headToShoulder * SilhouettePlanner.MIN_SCALE, SilhouettePlanner.scaled(base, 0.1f).headToShoulder, 0.0001f)
+    }
+
+    @Test fun adjustedScalesThenMoves() {
+        val a = SilhouettePlanner.adjusted(base, 1.5f, 0.1f, 0f)
+        assertEquals(0.6f, a.centerX, 0.0001f)
+        assertEquals(base.headToShoulder * 1.5f, a.headToShoulder, 0.0001f)
+    }
+
+    @Test fun biggerSilhouetteMeansPersonLooksSmaller() {
+        // 실루엣을 키우면 같은 사람도 "작게 보인다"고 판단해야 한다
+        val matched = Alignment(0f, 0f, 1f, 0.9f)
+        val person = PersonFrame(0.4f, 0.4f, 0.6f, 0.9f, headroom = 0.4f, shoulders = Shoulders(0.5f, 0.48f, 0.2f))
+        val target = SilhouettePlanner.adjusted(base, 1.5f, 0f, 0f)
+        val s = TravelScorer.evaluate(true, matched, 0f, person, target, false, false, requirePerson = true)
+        assertTrue(s.personScale!! < 0.87f)
+        assertTrue(TravelCoachingWriter.write(s).title.contains("앞으로"))
+    }
+}
