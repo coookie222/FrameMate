@@ -26,6 +26,8 @@ interface CompositionAnalyzer : AutoCloseable {
     fun setViewport(width: Int, height: Int) {}
     fun updateViewTransform(sensorToView: Matrix?) {}
     fun isCurrent(result: CompositionResult): Boolean = true
+    /** 참고 사진에서 찾은 인물 (분석 전이거나 없으면 null). 여행지 모드 실루엣 자리에 쓴다 */
+    fun referencePerson(): PersonFrame? = null
     override fun close() {}
 
 

@@ -51,15 +51,14 @@ object TravelCoachingWriter {
         val horizonTarget = horizon?.let { TravelScorer.nearestThird(it) }
         val horizonOk = horizon == null || horizonTarget == null ||
             (!s.horizonThroughHead && abs(horizon - horizonTarget) <= TravelScorer.THIRDS_TOLERANCE)
-        val hasPerson = s.personHeight != null
-        val tooBig = (s.personHeight ?: 0f) > TravelScorer.PERSON_MAX_HEIGHT
+        val person = PersonState(s)
         val thirdDx = s.personThirdDx
-        val placeOk = thirdDx == null || abs(thirdDx) <= TravelScorer.THIRDS_TOLERANCE
+        val thirdOk = thirdDx == null || abs(thirdDx) <= TravelScorer.THIRDS_TOLERANCE
 
         val checks = buildList {
             if (roll != null) add(CheckItem("수평", levelOk))
             if (horizon != null) add(CheckItem("지평선", horizonOk))
-            if (hasPerson) add(CheckItem("인물", !tooBig && placeOk))
+            if (person.shown) add(CheckItem("인물", person.ok && thirdOk))
         }
 
         val coaching = when {
@@ -72,11 +71,9 @@ object TravelCoachingWriter {
                 detail = "지평선이 인물 머리를 지나가요",
                 direction = Direction.DOWN,
             )
-            tooBig -> Coaching(
-                title = "인물이 배경 쪽으로 물러서게 해 보세요",
-                detail = "인물이 화면 높이의 ${CoachingWriter.pct(s.personHeight ?: 0f)}를 차지해요",
-            )
-            !placeOk && thirdDx != null -> {
+            s.personMissing -> person.missing()
+            person.tooBig -> person.tooBigCoaching(s)
+            !thirdOk && thirdDx != null -> {
                 // 인물을 화면 오른쪽으로 보내려면 카메라는 왼쪽으로 돌린다
                 val camLeft = thirdDx > 0
                 Coaching(
@@ -85,6 +82,8 @@ object TravelCoachingWriter {
                     direction = if (camLeft) Direction.LEFT else Direction.RIGHT,
                 )
             }
+            !person.placeOk -> person.placeCoaching(backgroundLocked = false)
+            !person.scaleOk -> person.scaleCoaching()
             !horizonOk && horizon != null && horizonTarget != null -> {
                 // 지평선을 화면 위로 올리려면 카메라를 내린다
                 val camDown = horizonTarget < horizon
@@ -115,18 +114,12 @@ object TravelCoachingWriter {
         val scaleOk = s.scale in (1f - TravelScorer.SCALE_TOLERANCE)..(1f + TravelScorer.SCALE_TOLERANCE)
         val roll = s.rollDegrees
         val levelOk = roll == null || abs(roll) <= TravelScorer.ROLL_TOLERANCE
-        val hasPerson = s.personHeight != null
-        val tooBig = (s.personHeight ?: 0f) > TravelScorer.PERSON_MAX_HEIGHT
-        val pdx = s.personDx
-        val pdy = s.personDy
-        val placeOk = pdx == null || pdy == null ||
-            (abs(pdx) <= TravelScorer.PERSON_POSITION_TOLERANCE && abs(pdy) <= TravelScorer.PERSON_POSITION_TOLERANCE)
-        val personOk = !s.personBlocks && !tooBig && placeOk
+        val person = PersonState(s)
 
         val checks = buildList {
             add(CheckItem("배경", xOk && yOk && scaleOk))
             if (roll != null) add(CheckItem("수평", levelOk))
-            if (hasPerson) add(CheckItem("인물", personOk))
+            if (person.shown) add(CheckItem("인물", person.ok && !s.personBlocks))
         }
 
         val coaching = when {
@@ -162,29 +155,14 @@ object TravelCoachingWriter {
                 title = "휴대폰 ${if (roll > 0) "오른쪽" else "왼쪽"}을 살짝 올려 보세요",
                 detail = "수평이 ${abs(roll).roundToInt()}° 기울었어요",
             )
+            s.personMissing -> person.missing()
             s.personBlocks -> Coaching(
                 title = "인물이 ${if (s.moveSubjectLeft) "왼쪽" else "오른쪽"}으로 반 걸음 옮기게 해 보세요",
                 detail = "인물이 배경의 주요 부분을 가려요",
             )
-            tooBig -> Coaching(
-                title = "인물이 배경 쪽으로 물러서게 해 보세요",
-                detail = "인물이 화면 높이의 ${CoachingWriter.pct(s.personHeight ?: 0f)}를 차지해요",
-            )
-            !placeOk && pdx != null && pdy != null -> {
-                val horizontal = abs(pdx) >= abs(pdy)
-                if (horizontal) {
-                    Coaching(
-                        title = "인물이 ${if (pdx > 0) "오른쪽" else "왼쪽"}으로 옮겨 서게 해 보세요",
-                        detail = "참고 사진 속 자리까지 ${CoachingWriter.pct(abs(pdx))}",
-                    )
-                } else {
-                    Coaching(
-                        title = if (pdy > 0) "인물이 조금 앞으로 나오게 해 보세요"
-                        else "인물이 조금 뒤로 물러서게 해 보세요",
-                        detail = "참고 사진 속 자리까지 ${CoachingWriter.pct(abs(pdy))}",
-                    )
-                }
-            }
+            person.tooBig -> person.tooBigCoaching(s)
+            !person.placeOk -> person.placeCoaching(backgroundLocked = true)
+            !person.scaleOk -> person.scaleCoaching()
             else -> Coaching(
                 title = praises[praiseIndex.mod(praises.size)],
                 detail = s.score?.let { "여행지 점수 ${it}점" },
@@ -192,5 +170,80 @@ object TravelCoachingWriter {
             )
         }
         return coaching.copy(checks = checks)
+    }
+
+    /**
+     * 인물 관련 판단을 한곳에 모음. 실루엣이 있으면 실루엣 자리·크기 기준,
+     * 없으면 참고 사진 속 자리(있을 때)와 최대 크기 기준.
+     */
+    private class PersonState(private val s: SceneCheck) {
+        private val hasSilhouette = s.silhouette != null
+        private val dx = s.personDx
+        private val dy = s.personDy
+        private val scale = s.personScale
+
+        /** 체크 항목에 "인물"을 보여 줄지 */
+        val shown = s.personHeight != null || s.personMissing
+        val tooBig = scale == null && (s.personHeight ?: 0f) > TravelScorer.PERSON_MAX_HEIGHT
+        val placeOk = dx == null || dy == null ||
+            (abs(dx) <= TravelScorer.PERSON_POSITION_TOLERANCE && abs(dy) <= TravelScorer.PERSON_POSITION_TOLERANCE)
+        val scaleOk = scale == null || scale in TravelScorer.PERSON_SCALE_MIN..TravelScorer.PERSON_SCALE_MAX
+        val ok = !s.personMissing && !tooBig && placeOk && scaleOk
+
+        private val where get() = if (hasSilhouette) "실루엣 자리" else "참고 사진 속 자리"
+
+        fun missing() = Coaching(
+            title = "실루엣 자리에 서 주세요",
+            detail = "인물이 들어오면 자리를 맞춰 드려요",
+        )
+
+        fun tooBigCoaching(s: SceneCheck) = Coaching(
+            title = "인물이 배경 쪽으로 물러서게 해 보세요",
+            detail = "인물이 화면 높이의 ${CoachingWriter.pct(s.personHeight ?: 0f)}를 차지해요",
+        )
+
+        /**
+         * 실루엣 자리 안내. 좌우가 어긋났으면 인물이 옆으로 옮기고,
+         * 좌우는 맞는데 크기가 다르면 크기 안내, 크기도 맞는데 머리 높이만 다르면 카메라 높이·각도 안내.
+         * @param backgroundLocked 참고 사진 배경을 맞추는 중이면 카메라를 기울이지 않고 높이로 맞춘다
+         */
+        fun placeCoaching(backgroundLocked: Boolean): Coaching {
+            val x = dx ?: 0f
+            val y = dy ?: 0f
+            if (abs(x) > TravelScorer.PERSON_POSITION_TOLERANCE) {
+                return Coaching(
+                    title = "인물이 ${if (x > 0) "오른쪽" else "왼쪽"}으로 옮겨 서게 해 보세요",
+                    detail = "${where}까지 ${CoachingWriter.pct(abs(x))}",
+                )
+            }
+            if (!scaleOk) return scaleCoaching()
+            // y > 0: 머리가 실루엣보다 위에 있음 → 인물을 화면에서 아래로
+            val lower = y > 0
+            return Coaching(
+                title = when {
+                    backgroundLocked && lower -> "카메라를 조금 높은 곳에서 들고 찍어 보세요"
+                    backgroundLocked -> "자세를 조금 낮춰 찍어 보세요"
+                    lower -> "카메라를 살짝 위로 들어 보세요"
+                    else -> "카메라를 살짝 아래로 내려 보세요"
+                },
+                detail = "머리가 ${where}보다 ${CoachingWriter.pct(abs(y))} ${if (lower) "위" else "아래"}에 있어요",
+                direction = if (backgroundLocked) Direction.NONE else if (lower) Direction.UP else Direction.DOWN,
+            )
+        }
+
+        fun scaleCoaching(): Coaching {
+            val r = scale ?: 1f
+            return if (r > 1f) {
+                Coaching(
+                    title = "인물이 조금 뒤로 물러서게 해 보세요",
+                    detail = "상반신이 실루엣보다 ${CoachingWriter.pct(r - 1f)} 크게 보여요",
+                )
+            } else {
+                Coaching(
+                    title = "인물이 조금 앞으로 나오게 해 보세요",
+                    detail = "상반신이 실루엣보다 ${CoachingWriter.pct(1f - r)} 작게 보여요",
+                )
+            }
+        }
     }
 }

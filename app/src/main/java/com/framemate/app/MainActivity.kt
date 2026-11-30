@@ -20,6 +20,14 @@ import com.framemate.app.analysis.CompositionAnalyzer
 import com.framemate.app.analysis.MlKitCompositionAnalyzer
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.foundation.layout.BoxScope
+import com.framemate.app.analysis.CompositionResult
+import com.framemate.app.analysis.ShootingGoal
+import com.framemate.app.analysis.TravelMode
+import com.framemate.app.camera.DefaultGuideOverlay
+import com.framemate.app.travel.TravelPersonGuide
 import com.framemate.app.camera.CameraPermissionGate
 import androidx.compose.ui.platform.LocalContext
 import com.framemate.app.camera.CameraScreen
@@ -84,8 +92,35 @@ fun FrameMateCameraFlow(
         else MlKitCompositionAnalyzer()
     }
     DisposableEffect(analyzer) { onDispose { analyzer.close() } }
+    val isTravel = analyzer is TravelSceneAnalyzer
+    // 여행지 모드 인물 안내 (참고 사진이 바뀌면 처음 상태로): 모드(null = 자동), 실루엣 켜기, 옮긴 거리
+    var travelMode by rememberSaveable(referenceUri) { mutableStateOf<TravelMode?>(null) }
+    var showSilhouette by rememberSaveable(referenceUri) { mutableStateOf(true) }
+    var silhouetteDx by rememberSaveable(referenceUri) { mutableFloatStateOf(0f) }
+    var silhouetteDy by rememberSaveable(referenceUri) { mutableFloatStateOf(0f) }
     if (analyzer is TravelSceneAnalyzer) {
         DeviceRollEffect { analyzer.setDeviceRoll(it) }
+        SideEffect { analyzer.setPersonGuide(travelMode, showSilhouette, silhouetteDx, silhouetteDy) }
+    }
+    val guideOverlay: @Composable BoxScope.(CompositionResult?, Boolean, ShootingGoal) -> Unit = { result, showGrid, goal ->
+        val scene = result?.scene
+        // 실루엣을 띄우면 참고 사진 인물 자리(흰 모서리)는 겹치니까 숨김
+        val silhouetteShown = isTravel && scene?.mode == TravelMode.WITH_PERSON && showSilhouette
+        DefaultGuideOverlay(result, showGrid, showBoxes = true, goal = goal, showTarget = !silhouetteShown)
+        if (isTravel) {
+            TravelPersonGuide(
+                scene = scene,
+                showSilhouette = showSilhouette,
+                offsetX = silhouetteDx,
+                offsetY = silhouetteDy,
+                onModeChange = { travelMode = it },
+                onShowSilhouetteChange = { showSilhouette = it },
+                onOffsetChange = { dx, dy ->
+                    silhouetteDx = dx
+                    silhouetteDy = dy
+                },
+            )
+        }
     }
 
     CameraPermissionGate {
@@ -96,6 +131,7 @@ fun FrameMateCameraFlow(
                 analyzer = analyzer,
                 onReferenceSelected = { referenceUri = it },
                 referenceSlot = slot,
+                guideOverlay = guideOverlay,
                 onPhotoCaptured = { uri, score ->
                     capturedUri = uri
                     capturedScore = score

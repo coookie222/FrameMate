@@ -43,7 +43,13 @@ internal object PersonGeometry {
         val t = minOf(jointTop, crown)
         val b = visible.maxOf { it.y }
         if (r - l < .02f || b - t < .05f) return null
-        return PersonFrame(l, t, r, b, headroom = crown)
+        // Shoulder midpoint/width for upper-body comparison (travel-mode silhouette).
+        val shoulderPoints = visible.filter { it.type in shoulders }
+        val shoulderInfo = if (shoulderPoints.size == 2) Shoulders(
+            shoulderPoints.map { it.x }.average().toFloat(), shoulderY,
+            kotlin.math.abs(shoulderPoints[0].x - shoulderPoints[1].x),
+        ) else null
+        return PersonFrame(l, t, r, b, headroom = crown, shoulders = shoulderInfo)
     }
 
     /** upright buffer → sensor → actual PreviewView → normalized viewport. */

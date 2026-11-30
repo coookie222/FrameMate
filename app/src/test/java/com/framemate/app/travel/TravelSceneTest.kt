@@ -3,6 +3,10 @@ package com.framemate.app.travel
 import com.framemate.app.analysis.Direction
 import com.framemate.app.analysis.PersonFrame
 import com.framemate.app.analysis.SceneCheck
+import com.framemate.app.analysis.Shoulders
+import com.framemate.app.analysis.TravelMode
+import com.framemate.app.analysis.UpperBody
+import com.framemate.app.analysis.upperBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -70,9 +74,9 @@ class TravelScorerTest {
         alignment: Alignment? = matched,
         roll: Float? = 0f,
         person: PersonFrame? = null,
-        referencePerson: PersonFrame? = null,
+        target: UpperBody? = null,
         blocks: Boolean = false,
-    ) = TravelScorer.evaluate(true, alignment, roll, person, referencePerson, blocks, moveSubjectLeft = true)
+    ) = TravelScorer.evaluate(true, alignment, roll, person, target, blocks, moveSubjectLeft = true)
 
     @Test fun alignedLandscapeWithoutPersonScoresHigh() {
         val s = eval()
@@ -232,5 +236,95 @@ class TravelFreeTest {
         val s = TravelScorer.evaluateFree(null, null, null)
         assertNull(s.score)
         assertFalse(TravelCoachingWriter.write(s).good)
+    }
+}
+
+class SilhouetteTest {
+    private val aspect = 1.5f
+    private val matched = Alignment(0f, 0f, 1f, 0.9f)
+
+    /** 머리 꼭대기 [crown], 어깨선 [shoulderY], 어깨 가운데 [cx]인 사람. [bottom]으로 상반신/전신 구도를 바꾼다 */
+    private fun person(cx: Float, crown: Float, shoulderY: Float, bottom: Float, armSpan: Float = 0.1f) = PersonFrame(
+        left = cx - armSpan, top = crown, right = cx + armSpan, bottom = bottom, headroom = crown,
+        shoulders = Shoulders(cx, shoulderY, 0.15f),
+    )
+
+    @Test fun referencePersonIsUsedAsIs() {
+        val ref = UpperBody(0.6f, 0.3f, 0.4f, 0.2f)
+        assertEquals(ref, SilhouettePlanner.plan(ref, null, aspect))
+    }
+
+    @Test fun withoutReferenceUsesLeftThird() {
+        assertEquals(1f / 3f, SilhouettePlanner.plan(null, null, aspect).centerX, 0.001f)
+    }
+
+    @Test fun avoidsSideWithLandmark() {
+        // 왼쪽 3분의 1 선 근처에 탑이 있는 참고 사진 → 오른쪽에 세운다
+        val w = SceneMatcher.W
+        val h = SceneMatcher.H
+        val v = FloatArray(w * h) { 0.2f }
+        for (y in 0 until h) for (x in 8 until 14) v[y * w + x] = 3f
+        val s = SilhouettePlanner.plan(null, EdgeMap(w, h, v), aspect)
+        assertEquals(2f / 3f, s.centerX, 0.001f)
+    }
+
+    @Test fun movedStaysOnScreen() {
+        val base = SilhouettePlanner.auto(1f / 3f, aspect)
+        val m = SilhouettePlanner.moved(base, -5f, -5f)
+        assertTrue(m.centerX - m.shoulderWidth / 2 >= -0.0001f)
+        assertEquals(0f, m.crownY, 0.0001f)
+        assertEquals(base.headToShoulder, m.headToShoulder, 0.0001f)
+    }
+
+    @Test fun upperBodyComesFromShoulders() {
+        val u = person(0.4f, 0.3f, 0.38f, 0.9f).upperBody()!!
+        assertEquals(0.4f, u.centerX, 0.0001f)
+        assertEquals(0.08f, u.headToShoulder, 0.0001f)
+        assertNull(PersonFrame(0.3f, 0.3f, 0.5f, 0.9f).upperBody())
+    }
+
+    @Test fun missingPersonIsAskedToStand() {
+        val target = UpperBody(0.33f, 0.45f, 0.52f, 0.15f)
+        val s = TravelScorer.evaluate(true, matched, 0f, null, target, false, false, requirePerson = true)
+        assertTrue(s.personMissing)
+        assertTrue("score ${s.score}", s.score!! < 85)
+        assertEquals("실루엣 자리에 서 주세요", TravelCoachingWriter.write(s).title)
+    }
+
+    @Test fun upperBodyMatchIsGoodForHalfAndFullBodyShots() {
+        val target = UpperBody(0.33f, 0.45f, 0.52f, 0.15f)
+        // 같은 머리·어깨, 하나는 상반신만(가슴까지), 하나는 전신(발까지), 팔 벌린 정도도 다름
+        val half = person(0.33f, 0.45f, 0.52f, bottom = 0.62f)
+        val full = person(0.33f, 0.45f, 0.52f, bottom = 0.95f, armSpan = 0.2f)
+        for (p in listOf(half, full)) {
+            val s = TravelScorer.evaluate(true, matched, 0f, p, target, false, false, requirePerson = true)
+            assertEquals(1f, s.personScale!!, 0.001f)
+            assertTrue("score ${s.score}", s.score!! >= 95)
+            assertTrue(TravelCoachingWriter.write(s).good)
+        }
+    }
+
+    @Test fun biggerUpperBodyIsToldToStepBack() {
+        val target = UpperBody(0.33f, 0.45f, 0.52f, 0.15f)
+        val big = person(0.33f, 0.45f, 0.55f, bottom = 0.95f) // 머리~어깨 0.10 (실루엣 0.07)
+        val c = TravelCoachingWriter.write(TravelScorer.evaluate(true, matched, 0f, big, target, false, false, requirePerson = true))
+        assertTrue(c.title, c.title.contains("뒤로"))
+        assertTrue(c.detail!!.contains("상반신"))
+    }
+
+    @Test fun sidewaysOffsetIsToldToMove() {
+        val target = UpperBody(0.33f, 0.45f, 0.52f, 0.15f)
+        val off = person(0.5f, 0.45f, 0.52f, bottom = 0.9f)
+        val c = TravelCoachingWriter.write(TravelScorer.evaluate(true, matched, 0f, off, target, false, false, requirePerson = true))
+        assertTrue(c.title, c.title.contains("왼쪽"))
+        assertTrue(c.detail!!.contains("실루엣 자리"))
+    }
+
+    @Test fun freeModeWithSilhouetteUsesSilhouette() {
+        val target = UpperBody(0.66f, 0.45f, 0.52f, 0.15f)
+        val s = TravelScorer.evaluateFree(0f, 0.3f, null, target, requirePerson = true, mode = TravelMode.WITH_PERSON)
+        assertTrue(s.personMissing)
+        assertEquals(target, s.silhouette)
+        assertEquals("실루엣 자리에 서 주세요", TravelCoachingWriter.write(s).title)
     }
 }

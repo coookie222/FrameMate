@@ -6,6 +6,8 @@ import kotlin.math.*
 data class PersonFrame(
     val left: Float, val top: Float, val right: Float, val bottom: Float,
     val headroom: Float = top,
+    /** Both-shoulder midpoint, line and width (optional; used for upper-body comparison). */
+    val shoulders: Shoulders? = null,
 ) {
     init { require(headroom.isFinite() && headroom in 0f..bottom && listOf(left, top, right, bottom).all { it.isFinite() && it in 0f..1f } && right > left && bottom > top) }
     val centerX get() = (left + right) / 2
@@ -13,6 +15,10 @@ data class PersonFrame(
     val width get() = right - left
     val height get() = bottom - top
     val margins get() = listOf(left, top, 1 - right, 1 - bottom)
+}
+/** Display-normalized shoulder midpoint x, shoulder line y and shoulder width. */
+data class Shoulders(val centerX: Float, val y: Float, val width: Float) {
+    init { require(listOf(centerX, y, width).all { it.isFinite() } && width >= 0f) }
 }
 enum class ShootingGoal(val label: String) {
     REFERENCE("참고 비교"), CENTER("인물 중심"), SCENERY("풍경+인물"), THIRDS("삼분할")
@@ -66,6 +72,8 @@ class FrameSmoother {
     fun update(frame: PersonFrame): PersonFrame {
         val old = previous
         fun blend(a: Float, b: Float) = a*.65f+b*.35f
-        return (if (old == null) frame else PersonFrame(blend(old.left,frame.left),blend(old.top,frame.top),blend(old.right,frame.right),blend(old.bottom,frame.bottom),blend(old.headroom,frame.headroom))).also { previous = it }
+        val shoulders = frame.shoulders?.let { s -> old?.shoulders?.let { o ->
+            Shoulders(blend(o.centerX, s.centerX), blend(o.y, s.y), blend(o.width, s.width)) } ?: s }
+        return (if (old == null) frame else PersonFrame(blend(old.left,frame.left),blend(old.top,frame.top),blend(old.right,frame.right),blend(old.bottom,frame.bottom),blend(old.headroom,frame.headroom), shoulders)).also { previous = it }
     }
 }

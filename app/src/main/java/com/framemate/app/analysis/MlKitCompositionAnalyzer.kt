@@ -77,6 +77,8 @@ class MlKitCompositionAnalyzer internal constructor(
         !closed && result.revision == revision
     }
 
+    override fun referencePerson(): PersonFrame? = synchronized(lock) { if (closed) null else reference }
+
     override fun setReference(bitmap: Bitmap?) {
         synchronized(lock) {
             if (closed) return
