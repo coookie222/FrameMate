@@ -23,6 +23,8 @@ data class PhotoSpot(
     val direction: String = "",
     /** 인물 배치 안내 (예: 인물은 왼쪽 1/3, 타워는 오른쪽) */
     val placement: String = "",
+    /** 공유 사진 출처 표기 (예: 사진: 작가 · CC BY-SA 4.0 · Wikimedia Commons). 콘솔에서만 넣는다. */
+    val imageCredit: String = "",
 ) {
     val hasLocation: Boolean get() = latitude != null && longitude != null
 }
@@ -66,6 +68,7 @@ class PhotoSpotRepository(context: Context) {
                     longitude = doc.getDouble("longitude"),
                     direction = doc.getString("direction").orEmpty(),
                     placement = doc.getString("placement").orEmpty(),
+                    imageCredit = doc.getString("imageCredit").orEmpty(),
                 )
             }
             val remoteIds = remote.mapTo(mutableSetOf()) { it.id }

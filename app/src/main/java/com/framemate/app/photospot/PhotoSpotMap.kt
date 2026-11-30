@@ -21,6 +21,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.framemate.app.BuildConfig
 import com.framemate.app.ui.theme.FmColors
+import com.framemate.app.ui.theme.FmShape
 import com.framemate.app.ui.theme.FmType
 import com.google.android.gms.maps.CameraUpdateFactory
 import com.google.android.gms.maps.model.CameraPosition
@@ -91,6 +92,38 @@ fun PhotoSpotMap(
                 )
             }
         }
+    }
+}
+
+/** 상세 화면용 작은 지도. 한 포토스팟 위치만 보여 주고 지도 이동은 막는다. */
+@Composable
+fun PhotoSpotLocationMap(spot: PhotoSpot, modifier: Modifier = Modifier) {
+    // 상세 화면의 다른 카드·사진과 같은 3안 모서리(3dp)를 쓴다.
+    val shaped = modifier.clip(FmShape)
+    val lat = spot.latitude
+    val lng = spot.longitude
+    if (lat == null || lng == null) return
+    if (!BuildConfig.HAS_MAPS_API_KEY) {
+        MapKeyMissing(shaped)
+        return
+    }
+    val position = LatLng(lat, lng)
+    val cameraPositionState = rememberCameraPositionState {
+        this.position = CameraPosition.fromLatLngZoom(position, SINGLE_SPOT_ZOOM)
+    }
+    GoogleMap(
+        modifier = shaped,
+        cameraPositionState = cameraPositionState,
+        uiSettings = MapUiSettings(
+            zoomControlsEnabled = false,
+            mapToolbarEnabled = false,
+            scrollGesturesEnabled = false,
+            zoomGesturesEnabled = false,
+            rotationGesturesEnabled = false,
+            tiltGesturesEnabled = false,
+        ),
+    ) {
+        Marker(state = rememberMarkerState(position = position), title = spot.name)
     }
 }
 
