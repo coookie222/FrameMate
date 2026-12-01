@@ -61,6 +61,24 @@ bash gradlew testDebugUnitTest assembleDebug lintDebug --no-daemon
 - 추적 파일 및 PR 커밋의 변경 내용을 검사했고, `local.properties`, `google-services.json`, keystore와 점검한 비밀 키 패턴은 발견되지 않았습니다.
 - 위 점검은 실기기 실행 확인을 대신하지 않습니다.
 
+## 에뮬레이터 실행 검증 (2026-12-01)
+
+검증 코드: `9faaa88`, Medium Phone API 36.1 / ARM64, 후면 virtualscene 카메라.
+로컬 Firebase 설정을 적용한 APK에서 로그인된 홈 화면과 학습 경로를 확인했습니다.
+
+| 항목 | 관찰 결과 |
+|---|---|
+| 홈 → 학습 목표 선택 → 카메라 | 정상 이동 및 미리보기 표시 |
+| 인물 중심 → 풍경+인물 → 삼분할 | 선택 표시 전환, 삼분할 격자 표시 |
+| 인물이 없는 가상 장면 | 점수 `–`, 인물 탐색 안내 유지 |
+| 인식 실패 상태에서 촬영 | 삼분할 목표 유지, 리포트에 평가 없음·실패 이유 표시 |
+| 갤러리 저장 | 저장됨 표시, Pictures/FrameMate의 MediaStore 항목 `is_pending=0` 확인 |
+| 리포트 → 다시 찍기 | 삼분할 카메라와 미리보기 복귀 |
+
+화면 증거: [인물 중심](validation/2026-12-01/portrait.png), [풍경+인물](validation/2026-12-01/scenery.png), [삼분할](validation/2026-12-01/thirds.png), [리포트](validation/2026-12-01/report.png), [카메라 복귀](validation/2026-12-01/camera-return.png).
+
+이번 검증은 사람이 없는 에뮬레이터 가상 장면으로 수행했습니다. 실제 인물의 인식 성공·이탈 후 재인식, 좌표 정확도, 점수 변화, 권한 회수·재허용, 실기기 속도·발열은 미검증입니다. Firebase 설정 파일은 Git에서 제외합니다.
+
 ## 실기기 검증표 — 미실행
 
 현재 ADB에 연결된 기기가 없어 아래 측정값은 아직 없습니다. 기기 모델·Android 버전·커밋·촬영 조건을 함께 기록합니다.
