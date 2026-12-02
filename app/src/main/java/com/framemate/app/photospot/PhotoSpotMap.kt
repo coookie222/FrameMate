@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -86,6 +87,10 @@ fun PhotoSpotMap(
     }
     var multiTouch by remember { mutableStateOf(false) }
     val reportMultiTouch by rememberUpdatedState(onMultiTouchChange)
+    // 두 손가락을 댄 채로 지도가 화면에서 사라지면 해제 이벤트가 안 오므로, 사라질 때 목록 스크롤을 되돌린다
+    DisposableEffect(Unit) {
+        onDispose { if (multiTouch) reportMultiTouch(false) }
+    }
     GoogleMap(
         // 지도(안드로이드 뷰)보다 먼저 손가락 수를 본다. 이벤트는 소비하지 않고 그대로 지도에 넘긴다.
         modifier = shaped.pointerInput(Unit) {
