@@ -13,6 +13,20 @@ class LearningCoachTest {
         LearningCoach.evaluate(goal, box) as Coaching.Evaluated
 
     @Test
+    fun `머리 위 여백은 상단 바 아래 보이는 영역 기준으로 잰다`() {
+        // 미리보기 맨 위 기준 34%, 상단 바가 9%를 가림 → 보이는 영역 기준 약 27% (목표 안)
+        val box = SubjectBox(0.35f, 0.34f, 0.65f, 0.86f)
+        val withBar = LearningCoach.evaluate(LearningGoal.PORTRAIT, box, topInset = 0.09f) as Coaching.Evaluated
+        val headroom = withBar.checks.first { it.kind == CheckKind.HEADROOM }
+        assertTrue(headroom.ok)
+        assertEquals((0.34f - 0.09f) / 0.91f, headroom.value, 0.001f)
+        // 상단 바를 고려하지 않으면 34%로 너무 비었다고 판단
+        assertFalse(evaluated(LearningGoal.PORTRAIT, box).checks.first { it.kind == CheckKind.HEADROOM }.ok)
+        // 정수리가 상단 바 뒤에 있으면 0%
+        assertEquals(0f, LearningCoach.visibleHeadroom(0.05f, 0.09f), 0.0001f)
+    }
+
+    @Test
     fun `인물이 없으면 탐색 상태`() {
         assertSame(Coaching.Searching, LearningCoach.evaluate(LearningGoal.PORTRAIT, null))
     }
@@ -28,22 +42,22 @@ class LearningCoachTest {
 
     @Test
     fun `인물 중심 - 머리 위가 비면 머리 위 여백을 고치라고 한다`() {
-        // 디자인 L05 상황: 머리 위 28%
-        val result = evaluated(LearningGoal.PORTRAIT, SubjectBox(0.35f, 0.28f, 0.65f, 0.80f))
+        // 머리 위 40% (목표 12–30%)
+        val result = evaluated(LearningGoal.PORTRAIT, SubjectBox(0.35f, 0.40f, 0.65f, 0.92f))
         assertEquals(CheckKind.HEADROOM, result.primary?.kind)
-        assertEquals("28%", result.primary?.display)
-        assertEquals("8–15%", result.primary?.target)
+        assertEquals("40%", result.primary?.display)
+        assertEquals("12–30%", result.primary?.target)
         assertEquals("머리 위가 너무 비어 있어요", result.primary?.headline)
-        // 막대는 0~50% 눈금: 28% → 0.56, 목표 8–15% → 0.16..0.30
-        assertEquals(0.56f, result.primary!!.barValue!!, 0.001f)
-        assertEquals(0.16f, result.primary!!.barRange!!.start, 0.001f)
-        assertEquals(0.30f, result.primary!!.barRange!!.endInclusive, 0.001f)
+        // 막대는 0~50% 눈금: 40% → 0.80, 목표 12–30% → 0.24..0.60
+        assertEquals(0.80f, result.primary!!.barValue!!, 0.001f)
+        assertEquals(0.24f, result.primary!!.barRange!!.start, 0.001f)
+        assertEquals(0.60f, result.primary!!.barRange!!.endInclusive, 0.001f)
     }
 
     @Test
     fun `인물 중심 - 가장 크게 벗어난 항목 하나만 고르고 나머지는 남은 팁으로 센다`() {
         // 너무 작고(22%) 왼쪽에 치우침, 머리 위 여백은 정상
-        val result = evaluated(LearningGoal.PORTRAIT, SubjectBox(0.05f, 0.10f, 0.25f, 0.32f))
+        val result = evaluated(LearningGoal.PORTRAIT, SubjectBox(0.05f, 0.15f, 0.25f, 0.37f))
         assertEquals(2, result.checks.count { !it.ok })
         assertEquals(1, result.remainingTips)
         assertEquals(CheckKind.SIZE, result.primary?.kind)
@@ -61,9 +75,9 @@ class LearningCoachTest {
 
     @Test
     fun `점수는 맞춰 갈수록 오른다`() {
-        val far = evaluated(LearningGoal.PORTRAIT, SubjectBox(0.35f, 0.40f, 0.65f, 0.92f)).score
-        val near = evaluated(LearningGoal.PORTRAIT, SubjectBox(0.35f, 0.20f, 0.65f, 0.72f)).score
-        val ok = evaluated(LearningGoal.PORTRAIT, SubjectBox(0.35f, 0.12f, 0.65f, 0.64f)).score
+        val far = evaluated(LearningGoal.PORTRAIT, SubjectBox(0.35f, 0.45f, 0.65f, 0.97f)).score
+        val near = evaluated(LearningGoal.PORTRAIT, SubjectBox(0.35f, 0.34f, 0.65f, 0.86f)).score
+        val ok = evaluated(LearningGoal.PORTRAIT, SubjectBox(0.35f, 0.20f, 0.65f, 0.72f)).score
         assertTrue("$far < $near < $ok", far < near && near < ok)
     }
 
@@ -98,8 +112,9 @@ class LearningCoachTest {
     @Test
     fun `안정화는 항목만 유지하고 현재 점수와 측정값은 즉시 반영`() {
         val stabilizer = CoachingStabilizer(holdMs = 700)
-        val first = evaluated(LearningGoal.PORTRAIT, SubjectBox(.35f,.28f,.65f,.80f))
-        val next = evaluated(LearningGoal.PORTRAIT, SubjectBox(.4f,.18f,.6f,.40f))
+        val first = evaluated(LearningGoal.PORTRAIT, SubjectBox(.35f,.40f,.65f,.92f))
+        // 너무 작고(22%) 머리 위도 좁음(8%) → 크기가 더 크게 벗어나 새 항목은 크기
+        val next = evaluated(LearningGoal.PORTRAIT, SubjectBox(.4f,.08f,.6f,.30f))
         assertEquals(CheckKind.HEADROOM, first.primary?.kind)
         assertEquals(CheckKind.SIZE, next.primary?.kind)
         stabilizer.update(first, 0)
@@ -107,7 +122,7 @@ class LearningCoachTest {
         assertEquals(CheckKind.HEADROOM, held.primary?.kind)
         assertEquals(next.score, held.score)
         assertEquals(next.checks, held.checks)
-        assertEquals(.18f, held.primary!!.value, .001f)
+        assertEquals(.08f, held.primary!!.value, .001f)
         assertEquals(CheckKind.SIZE, (stabilizer.update(next, 800) as Coaching.Evaluated).primary?.kind)
     }
 
@@ -136,7 +151,7 @@ class LearningCoachTest {
             val result = evaluated(LearningGoal.PORTRAIT, SubjectBox(x-.05f,.12f,x+.05f,.64f))
             assertEquals(result.success, result.score >= 85)
         }
-        val slightlyTooHigh = evaluated(LearningGoal.PORTRAIT, SubjectBox(.35f,.151f,.65f,.671f))
+        val slightlyTooHigh = evaluated(LearningGoal.PORTRAIT, SubjectBox(.35f,.301f,.65f,.821f))
         assertFalse(slightlyTooHigh.success)
         assertTrue(slightlyTooHigh.score < 85)
     }

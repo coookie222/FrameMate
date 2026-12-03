@@ -49,6 +49,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -154,12 +155,16 @@ fun LearnCameraScreen(
     LaunchedEffect(flashOn) {
         controller.imageCaptureFlashMode = if (flashOn) ImageCapture.FLASH_MODE_ON else ImageCapture.FLASH_MODE_OFF
     }
+    // 상단 바(닫기·점수·플래시)가 미리보기 위를 덮는 높이. 머리 위 여백은 이 아래부터 잰다.
+    val topBarHeight = 56.dp
+    val topBarPx = with(LocalDensity.current) { topBarHeight.roundToPx() }
     DisposableEffect(lifecycleOwner, analyzer, granted, resumed) {
         if (!granted || !resumed) return@DisposableEffect onDispose { }
         val executor = Executors.newSingleThreadExecutor()
         val binding = LearningAnalysisSession(analyzer, currentGoal, ContextCompat.getMainExecutor(context)) {
             frame = it
         }
+        binding.setTopInset(topBarPx)
         binding.setViewport(viewport.width, viewport.height)
         session = binding
         controller.setImageAnalysisAnalyzer(executor, binding)
@@ -219,7 +224,7 @@ fun LearnCameraScreen(
                         session?.setViewport(it.width, it.height)
                     },
                 )
-                LearnOverlay(goal, coaching, subject, showGrid, measureTop = 56.dp)
+                LearnOverlay(goal, coaching, subject, showGrid, measureTop = topBarHeight)
             }
 
             // 상단 바: 닫기 · 구도 점수 · 플래시(또는 격자)

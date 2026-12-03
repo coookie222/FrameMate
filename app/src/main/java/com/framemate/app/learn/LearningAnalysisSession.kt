@@ -30,6 +30,7 @@ internal class LearningAnalysisSession(
     private var generation = 0L
     private var goal = initialGoal
     private var viewport = 0 to 0
+    private var topInsetPx = 0
     private var transform: FloatArray? = null
     private val stabilizer = CoachingStabilizer()
     private var latest = LearningFrame()
@@ -64,7 +65,8 @@ internal class LearningAnalysisSession(
             SubjectBox(it.left, it.top, it.right, it.bottom, it.headroom)
         }
         val now = clock()
-        val coaching = stabilizer.update(LearningCoach.evaluate(goal, subject), now)
+        val topInset = if (viewport.second > 0) topInsetPx.toFloat() / viewport.second else 0f
+        val coaching = stabilizer.update(LearningCoach.evaluate(goal, subject, topInset), now)
         val hint = if (subject == null) result.tips.firstOrNull()?.message else null
         latest = LearningFrame(subject, coaching, hint)
         lastResultAt = completedAt
@@ -94,6 +96,11 @@ internal class LearningAnalysisSession(
             analyzer.setGoal(next.analysisGoal())
             resetLocked()
         }
+    }
+
+    /** 미리보기 위를 덮는 상단 바 높이(px). 머리 위 여백을 그 아래부터 재는 데 쓴다. */
+    fun setTopInset(px: Int) = synchronized(lock) {
+        if (!closed) topInsetPx = px.coerceAtLeast(0)
     }
 
     fun setViewport(width: Int, height: Int) = synchronized(lock) {

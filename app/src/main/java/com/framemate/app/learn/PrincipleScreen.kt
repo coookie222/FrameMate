@@ -84,7 +84,7 @@ private fun principleOf(kind: CheckKind): Principle = when (kind) {
         ),
         body = "사람의 눈은 사진에서 가장 넓은 빈 공간부터 훑어요. 머리 위가 비면 시선이 하늘로 새고, " +
             "너무 꽉 차면 답답하게 느껴져요. 손가락 한 마디쯤 남기면 시선이 자연스럽게 얼굴에 머물러요.",
-        criterion = "화면 높이의 8–15%",
+        criterion = "화면 높이의 12–30%",
     )
     CheckKind.SIZE -> Principle(
         goal = LearningGoal.PORTRAIT,
