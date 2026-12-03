@@ -3,9 +3,9 @@
 ## 연결 범위
 
 main에 병합된 학습 UI와 실제 분석 모듈을 연결합니다.
-2026-11-30에 최신 main (`4a71f5d`)을 병합하고 충돌을 해결했습니다.
+2026-12-03에 최신 main (`dc56a41`)을 통합한 커밋 `d4b4a09`를 확인했습니다.
 Firebase 로그인, 사용자별 Firestore 학습 기록, 포토스팟→따라 찍기 참고 사진 전달 흐름을 유지합니다.
-실기기 검증과 팀원 리뷰는 아직 남아 있어 Draft 상태를 유지합니다.
+코드와 자동 검증은 팀원 리뷰가 가능한 상태이며, 실기기 검증과 팀원 리뷰는 병합 전 완료 조건으로 남아 있습니다.
 
 - `FrameMateApp`의 기본 분석기는 `MlKitCompositionAnalyzer`이며, 학습 경로를 벗어나면 닫힙니다.
 - 카메라를 사용할 수 있는 RESUMED 상태에서만 프레임 분석기를 연결합니다. 화면 이동·백그라운드 전환·권한 회수 시 연결을 해제합니다.
@@ -78,6 +78,25 @@ bash gradlew testDebugUnitTest assembleDebug lintDebug --no-daemon
 화면 증거: [인물 중심](validation/2026-12-01/portrait.png), [풍경+인물](validation/2026-12-01/scenery.png), [삼분할](validation/2026-12-01/thirds.png), [리포트](validation/2026-12-01/report.png), [카메라 복귀](validation/2026-12-01/camera-return.png).
 
 이번 검증은 사람이 없는 에뮬레이터 가상 장면으로 수행했습니다. 실제 인물의 인식 성공·이탈 후 재인식, 좌표 정확도, 점수 변화, 권한 회수·재허용, 실기기 속도·발열은 미검증입니다. Firebase 설정 파일은 Git에서 제외합니다.
+
+## 최신 main 통합 검증 (2026-12-03)
+
+- 코드: `d4b4a09`, 통합 대상 main: `dc56a41` (따라 찍기 PR #15와 지도 스크롤 PR #37 포함).
+- 학습 기본 분석기 `MlKitCompositionAnalyzer`와 분석기 종료 처리를 유지하면서 최신 `ReferenceSlot` 전달 인터페이스를 통합했습니다.
+- `bash gradlew testDebugUnitTest assembleDebug lintDebug --no-daemon`: BUILD SUCCESSFUL. Gradle의 최신 상태 판정으로 기존 산출물을 재사용했습니다(59개 작업 중 58개 UP-TO-DATE).
+- 해당 코드의 JUnit XML 집계: 99개 테스트, 실패 0, 오류 0, 건너뜀 0. Lint XML: 오류 0, 경고 23.
+- `git diff --check origin/main...HEAD` 통과. `google-services.json`, `local.properties`, keystore 파일은 추적되지 않습니다.
+- ADB 조회 성공, 연결 기기 0대. 이번 확인에서 실제 카메라·권한 복구·인식률·발열을 새로 검증하지 않았습니다.
+
+### 병합 전 남은 확인
+
+| 담당 | 완료 조건 |
+|---|---|
+| 팀원 리뷰어 | 학습 분석 연결·실패 처리·점수 계산 변경 리뷰, 최신 PR Android checks 확인 |
+| Android 실기기를 가진 검증자 | 아래 검증표 실행 및 기기·조건·결과 기록 |
+| PR 작성자 | 리뷰 지적 반영 및 실기기 결과 확인 후 Squash and merge |
+
+실기기 미검증 항목은 코드 리뷰 준비와 별개이며, KAN-44와 KAN-45의 최종 완료로 간주하지 않습니다.
 
 ## 실기기 검증표 — 미실행
 
