@@ -201,9 +201,9 @@ object LearningCoach {
         val range = Thresholds.HEADROOM
         val (headline, advice) = when {
             v > range.endInclusive -> "머리 위가 너무 비어 있어요" to
-                "카메라를 살짝 내려서 머리 위에는\n손가락 한 마디만큼만 남겨 보세요."
+                "카메라를 살짝 내려서\n머리 위 빈 공간을 줄여 보세요."
             v < range.start -> "머리 위가 너무 꽉 차 있어요" to
-                "카메라를 살짝 올려서 머리 위에\n손가락 한 마디만큼 여유를 주세요."
+                "카메라를 살짝 올려서\n머리 위에 여유를 주세요."
             else -> "머리 위 여백이 알맞아요" to ""
         }
         // 막대 눈금: 0~50% (디자인 L05와 같은 비율)

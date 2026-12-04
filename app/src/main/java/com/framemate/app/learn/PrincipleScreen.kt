@@ -76,14 +76,14 @@ private data class Principle(
 private fun principleOf(kind: CheckKind): Principle = when (kind) {
     CheckKind.HEADROOM -> Principle(
         goal = LearningGoal.PORTRAIT,
-        title = "머리 위 여백은\n손가락 한 마디",
+        title = "머리 위 여백은\n붙지도 비지도 않게",
         panels = listOf(
             Panel(R.drawable.ill_headroom_wide, "너무 넓음", "가라앉아 보여요", top = 62.dp),
             Panel(R.drawable.ill_headroom_good, "적당함", "얼굴에 시선이 가요", good = true, top = 16.dp),
             Panel(R.drawable.ill_headroom_tight, "너무 좁음", "답답해 보여요", top = (-10).dp),
         ),
         body = "사람의 눈은 사진에서 가장 넓은 빈 공간부터 훑어요. 머리 위가 비면 시선이 하늘로 새고, " +
-            "너무 꽉 차면 답답하게 느껴져요. 손가락 한 마디쯤 남기면 시선이 자연스럽게 얼굴에 머물러요.",
+            "너무 꽉 차면 답답하게 느껴져요. 눈이 화면 위쪽 1/3 선 근처에 오도록 머리 위를 남기면 시선이 자연스럽게 얼굴에 머물러요.",
         criterion = "화면 높이의 12–30%",
     )
     CheckKind.SIZE -> Principle(
