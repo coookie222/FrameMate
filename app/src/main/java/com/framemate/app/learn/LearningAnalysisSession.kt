@@ -130,7 +130,11 @@ internal class LearningAnalysisSession(
         if (target == null) image.close() else target.analyze(image)
     }
 
-    /** Used by both the watchdog and shutter so a stopped stream cannot save an old score. */
+    /**
+     * 최신 분석 결과를 돌려준다. 단순 조회가 아니라 **상태를 바꿀 수 있다**:
+     * 마지막 결과가 [MAX_RESULT_AGE_MS]보다 오래됐으면 점수·코칭을 초기화하고 빈 결과를 돌려준다.
+     * 카메라 프레임이 멈춰도 오래된 점수가 남지 않도록 화면 감시 루프(250ms)와 셔터가 함께 호출한다.
+     */
     fun snapshot(): LearningFrame = synchronized(lock) {
         val at = lastResultAt
         if (closed) return@synchronized LearningFrame()

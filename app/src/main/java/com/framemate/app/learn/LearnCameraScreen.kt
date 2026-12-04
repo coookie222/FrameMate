@@ -346,7 +346,11 @@ fun LearnCameraScreen(
                             mirrored = false,
                             onSaved = { file ->
                                 capturing = false
-                                if (session === captureSession && captureSession != null) {
+                                if (session !== captureSession || captureSession == null) {
+                                    // 촬영 중 화면이 바뀌면 결과를 리포트로 넘기지 않으므로 사진 파일도 남기지 않는다
+                                    file.delete()
+                                    Toast.makeText(context, "화면이 바뀌어 방금 찍은 사진은 저장하지 않았어요", Toast.LENGTH_SHORT).show()
+                                } else {
                                     onCaptured(shotGoal, atShutter, file)
                                 }
                             },
