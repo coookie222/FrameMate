@@ -232,6 +232,15 @@ class TravelFreeTest {
         assertTrue(c.detail!!.contains("3분의 1"))
     }
 
+    @Test fun levelOnlyWithoutHorizonOrPersonHasNoScoreOrPraise() {
+        // 도시 골목처럼 지평선도 인물도 안 잡히면 수평만 맞아도 점수·칭찬을 주지 않는다 (자동 촬영 방지)
+        val s = TravelScorer.evaluateFree(rollDegrees = 0f, horizonY = null, person = null)
+        assertNull(s.score)
+        val c = TravelCoachingWriter.write(s)
+        assertFalse(c.good)
+        assertEquals("풍경이 넓게 보이도록 담아 보세요", c.title)
+    }
+
     @Test fun nothingMeasurableHasNoScore() {
         val s = TravelScorer.evaluateFree(null, null, null)
         assertNull(s.score)

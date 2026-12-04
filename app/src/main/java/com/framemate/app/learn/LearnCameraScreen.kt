@@ -49,6 +49,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -72,7 +73,6 @@ import com.framemate.app.home.PhotoThumbnail
 import com.framemate.app.ui.components.BarIconButton
 import com.framemate.app.ui.theme.FmColors
 import com.framemate.app.ui.theme.FmShape
-import com.framemate.app.ui.theme.FmType
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import java.io.File
@@ -154,12 +154,16 @@ fun LearnCameraScreen(
     LaunchedEffect(flashOn) {
         controller.imageCaptureFlashMode = if (flashOn) ImageCapture.FLASH_MODE_ON else ImageCapture.FLASH_MODE_OFF
     }
+    // 상단 바(닫기·점수·플래시)가 미리보기 위를 덮는 높이. 머리 위 여백은 이 아래부터 잰다.
+    val topBarHeight = 56.dp
+    val topBarPx = with(LocalDensity.current) { topBarHeight.roundToPx() }
     DisposableEffect(lifecycleOwner, analyzer, granted, resumed) {
         if (!granted || !resumed) return@DisposableEffect onDispose { }
         val executor = Executors.newSingleThreadExecutor()
         val binding = LearningAnalysisSession(analyzer, currentGoal, ContextCompat.getMainExecutor(context)) {
             frame = it
         }
+        binding.setTopInset(topBarPx)
         binding.setViewport(viewport.width, viewport.height)
         session = binding
         controller.setImageAnalysisAnalyzer(executor, binding)
@@ -219,7 +223,7 @@ fun LearnCameraScreen(
                         session?.setViewport(it.width, it.height)
                     },
                 )
-                LearnOverlay(goal, coaching, subject, showGrid, measureTop = 56.dp)
+                LearnOverlay(goal, coaching, subject, showGrid, measureTop = topBarHeight)
             }
 
             // 상단 바: 닫기 · 구도 점수 · 플래시(또는 격자)
@@ -341,7 +345,11 @@ fun LearnCameraScreen(
                             mirrored = false,
                             onSaved = { file ->
                                 capturing = false
-                                if (session === captureSession && captureSession != null) {
+                                if (session !== captureSession || captureSession == null) {
+                                    // 촬영 중 화면이 바뀌면 결과를 리포트로 넘기지 않으므로 사진 파일도 남기지 않는다
+                                    file.delete()
+                                    Toast.makeText(context, "화면이 바뀌어 방금 찍은 사진은 저장하지 않았어요", Toast.LENGTH_SHORT).show()
+                                } else {
                                     onCaptured(shotGoal, atShutter, file)
                                 }
                             },
@@ -354,12 +362,8 @@ fun LearnCameraScreen(
                         )
                     },
                 )
-                Text(
-                    "후면\n카메라",
-                    style = FmType.numeric(11f),
-                    color = FmColors.Fg3,
-                    modifier = Modifier.size(48.dp),
-                )
+                // 카메라 전환 버튼 자리: 셔터가 가운데에 오도록 빈칸으로 둔다
+                Spacer(Modifier.size(48.dp))
             }
         }
     }

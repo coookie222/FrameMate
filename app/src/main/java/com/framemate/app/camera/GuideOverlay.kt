@@ -4,7 +4,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.border
-import com.framemate.app.ui.components.fmOverlayCard
 import com.framemate.app.ui.components.fractionOffset
 import com.framemate.app.ui.components.cornerBrackets
 import com.framemate.app.ui.theme.FmType
@@ -182,6 +181,9 @@ fun CameraScoreBadge(score: Int?, modifier: Modifier = Modifier) {
     }
 }
 
+/** 코칭 카드 배경 불투명도. 글씨가 잘 읽히는 선에서 미리보기가 비쳐 보이게. */
+const val COACHING_CARD_ALPHA = 0.65f
+
 /**
  * 코칭 카드 (체크리스트 + 화살표 + 행동 문구 + 숫자). 따라 찍기·학습 카메라 공용.
  * @param actionLabel 카드 아래 작은 링크 (예: "왜 그런가요?"). null이면 표시 안 함.
@@ -197,7 +199,9 @@ fun CoachingCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .fmOverlayCard()
+            // 반투명 카드: 뒤의 미리보기가 비쳐 보여 화면을 덜 가린다
+            .background(FmColors.SurfaceRaised.copy(alpha = COACHING_CARD_ALPHA), FmShape)
+            .border(1.dp, FmColors.Border10, FmShape)
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {

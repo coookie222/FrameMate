@@ -26,7 +26,7 @@ class LearnCardWriterTest {
 
     @Test fun portraitLeftTellsToTurnCameraLeft() {
         // 크기·여백은 맞고 가로 중심 0.30 (가운데에서 20% 벗어남)
-        val c = card(LearningGoal.PORTRAIT, SubjectBox(0.20f, 0.10f, 0.40f, 0.62f, headroom = 0.10f))
+        val c = card(LearningGoal.PORTRAIT, SubjectBox(0.20f, 0.15f, 0.40f, 0.67f, headroom = 0.15f))
         assertEquals(Direction.LEFT, c.direction)
         assertEquals("카메라를 많이 왼쪽으로 돌려 보세요", c.title)
         assertEquals("가운데에서 20% 벗어났어요", c.detail)
@@ -40,7 +40,8 @@ class LearnCardWriterTest {
     }
 
     @Test fun successIsGoodAndMatchesCoach() {
-        val s = SubjectBox(0.40f, 0.115f, 0.60f, 0.64f, headroom = 0.115f)
+        val s = SubjectBox(0.40f, 0.15f, 0.60f, 0.67f, headroom = 0.15f)
+        assertTrue(LearningCoach.evaluate(LearningGoal.PORTRAIT, s).let { it is Coaching.Evaluated && it.success })
         val eval = LearningCoach.evaluate(LearningGoal.PORTRAIT, s) as Coaching.Evaluated
         val c = LearnCardWriter.write(eval, s)
         assertEquals(eval.success, c.good)

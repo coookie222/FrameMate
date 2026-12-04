@@ -205,7 +205,10 @@ object TravelScorer {
             add(sizeLoss, 0.2f)
             add(horizonLoss, 0.2f)
         }
-        val score = if (weightSum > 0f) ((1f - loss / weightSum) * 100f).roundToInt().coerceIn(0, 100) else null
+        // 지평선도 인물도 없으면(도시 골목 등) 수평 하나로는 구도를 판단할 수 없다.
+        // 점수를 주면 수평만 맞춰도 100점이 되어 자동 촬영이 아무 곳이나 찍으므로 점수를 매기지 않는다.
+        val measurable = horizonY != null || person != null
+        val score = if (measurable && weightSum > 0f) ((1f - loss / weightSum) * 100f).roundToInt().coerceIn(0, 100) else null
 
         return SceneCheck(
             status = SceneCheck.Status.FREE,
