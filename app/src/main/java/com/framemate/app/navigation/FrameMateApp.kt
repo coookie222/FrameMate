@@ -232,7 +232,7 @@ private fun MainTabs(
     onTabChange: (MainTab) -> Unit,
     onSignOut: () -> Unit,
     onStartFollowing: (Uri, PersonPlacement?) -> Unit,
-    /** 포토스팟 탭의 "바로 촬영" */
+    /** 포토스팟 탭의 "카메라 열기" */
     onStartWithoutReference: () -> Unit,
     /** 홈의 "따라 찍기" */
     onStartFollowFromHome: () -> Unit,

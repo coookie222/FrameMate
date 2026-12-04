@@ -145,7 +145,7 @@ fun PhotoSpotScreen(
                 Text("참고 사진을 저장해 두고 카메라 오버레이로 구도를 맞춰보세요.")
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = { editingSpot = null; pickedLocation = null; showEditor = true }) { Text("포토스팟 추가") }
-                    OutlinedButton(onClick = onStartWithoutReference) { Text("바로 촬영") }
+                    OutlinedButton(onClick = onStartWithoutReference) { Text("카메라 열기") }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(email.ifBlank { "로그인됨" }, modifier = Modifier.weight(1f))

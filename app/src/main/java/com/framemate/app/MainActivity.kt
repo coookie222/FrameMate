@@ -87,7 +87,7 @@ fun FrameMateCameraFlow(
     var referenceUri by rememberSaveable(initialReferenceUri, slot) {
         mutableStateOf(initialReferenceUri ?: ReferenceStore.current(context, slot))
     }
-    // 포토스팟에서 고른 사진도 그 칸의 마지막 참고 사진으로 기억 (다음에 "바로 촬영"으로 이어 찍기)
+    // 포토스팟에서 고른 사진도 그 칸의 마지막 참고 사진으로 기억 (다음에 "카메라 열기"로 이어 찍기)
     LaunchedEffect(initialReferenceUri, slot) {
         if (initialReferenceUri != null) ReferenceStore.import(context, initialReferenceUri, slot)
     }
