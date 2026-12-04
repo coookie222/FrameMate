@@ -580,7 +580,7 @@ fun CameraScreen(
 
 /** 학습 카메라 칩과 같은 모양 (켜짐: 노랑, 꺼짐: 반투명 흰색) */
 @Composable
-private fun ToggleChip(label: String, on: Boolean, onClick: () -> Unit) {
+internal fun ToggleChip(label: String, on: Boolean, onClick: () -> Unit) {
     Text(
         text = label,
         style = FmType.Chip,

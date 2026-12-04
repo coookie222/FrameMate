@@ -43,13 +43,22 @@ internal object PersonGeometry {
         val faceY = facePoints.map { it.y }.average().toFloat()
         // A conservative crown estimate, applied identically to still/live normalized points.
         // Face below shoulders (e.g. extreme pose) does not produce a fabricated extension.
-        val crown = if (hasUpperBody && shoulderY > faceY)
+        val faceCrown = hasUpperBody && shoulderY > faceY
+        val crown = if (faceCrown)
             (facePoints.minOf { it.y } - CROWN_FACE_RATIO * (shoulderY - faceY)).coerceAtLeast(0f)
         else jointTop
         val t = minOf(jointTop, crown)
         val b = visible.maxOf { it.y }
         if (r - l < .02f || b - t < .05f) return null
-        return PersonFrame(l, t, r, b, headroom = crown)
+        // Shoulder midpoint/width for upper-body comparison (travel-mode silhouette).
+        // Only when the crown came from the face: otherwise the crown is the highest joint
+        // (e.g. a raised wrist), and head-to-shoulder length would be overestimated (PR #33 review).
+        val shoulderPoints = visible.filter { it.type in shoulders }
+        val shoulderInfo = if (faceCrown && shoulderPoints.size == 2) Shoulders(
+            shoulderPoints.map { it.x }.average().toFloat(), shoulderY,
+            kotlin.math.abs(shoulderPoints[0].x - shoulderPoints[1].x),
+        ) else null
+        return PersonFrame(l, t, r, b, headroom = crown, shoulders = shoulderInfo)
     }
 
     /** upright buffer → sensor → actual PreviewView → normalized viewport. */

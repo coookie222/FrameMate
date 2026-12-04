@@ -2,6 +2,9 @@ package com.framemate.app.travel
 
 import com.framemate.app.analysis.PersonFrame
 import com.framemate.app.analysis.SceneCheck
+import com.framemate.app.analysis.TravelMode
+import com.framemate.app.analysis.UpperBody
+import com.framemate.app.analysis.upperBody
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.hypot
@@ -13,8 +16,9 @@ import kotlin.math.sqrt
 /**
  * 여행지 점수. 인물보다 **배경이 참고 사진과 맞는지, 인물이 배경과 어울리는지**를 본다.
  *
- * - 인물 있음: 배경 60% · 수평 15% · 인물 어울림 25%
- * - 인물 없음: 배경 80% · 수평 20%
+ * - 인물 있음(또는 실루엣을 띄웠는데 인물이 없음): 배경 60% · 수평 15% · 인물 25%
+ * - 인물 없음 또는 "풍경만": 배경 80% · 수평 20%
+ * - 인물 점수: 실루엣이 있으면 실루엣 자리·크기에 맞는지, 없으면 배경을 가리는지·너무 큰지
  * - 기울기 센서가 없으면 수평은 빼고 나머지 비율대로 계산
  *
  * 배경 점수 식은 분석 모듈(CompositionScorer)과 같은 규모로 맞췄다:
@@ -34,21 +38,43 @@ object TravelScorer {
 
     private val SQRT2 = sqrt(2f)
 
+    /** 실루엣과 인물 키 비율이 이 범위 안이면 맞은 것으로 본다 */
+    const val PERSON_SCALE_MIN = 0.87f
+    const val PERSON_SCALE_MAX = 1.15f
+
+    /**
+     * 참고 사진이 있을 때의 여행지 점수.
+     *
+     * @param target 인물이 서야 할 자리 (실루엣). null이면 자리는 안 보고 가림·크기만 본다
+     * @param requirePerson 실루엣을 띄운 "인물과 함께" 모드. 인물이 없으면 인물 점수 0
+     * @param mode 화면에 보여 줄 현재 모드 (판단에는 [person]·[target]으로 이미 반영됨)
+     * @param silhouetteBase 사용자가 옮기기 전 자동 실루엣 자리 (화면 표시용)
+     */
     fun evaluate(
         prepared: Boolean,
         alignment: Alignment?,
         rollDegrees: Float?,
         person: PersonFrame?,
-        referencePerson: PersonFrame?,
+        target: UpperBody?,
         personBlocks: Boolean,
         moveSubjectLeft: Boolean,
+        requirePerson: Boolean = false,
+        mode: TravelMode = TravelMode.WITH_PERSON,
+        silhouetteBase: UpperBody? = null,
     ): SceneCheck {
-        if (!prepared) return SceneCheck(SceneCheck.Status.PREPARING, rollDegrees = rollDegrees)
+        val silhouette = target?.takeIf { requirePerson }
+        if (!prepared) {
+            return SceneCheck(SceneCheck.Status.PREPARING, rollDegrees = rollDegrees, mode = mode,
+                silhouetteBase = silhouetteBase, silhouette = silhouette)
+        }
         if (alignment == null) {
             return SceneCheck(
                 SceneCheck.Status.SEARCHING,
                 rollDegrees = rollDegrees,
                 personHeight = person?.height,
+                mode = mode,
+                silhouetteBase = silhouetteBase,
+                silhouette = silhouette,
             )
         }
 
@@ -57,15 +83,27 @@ object TravelScorer {
         // 1°까지는 감점 없음, 4°면 수평 점수 0
         val levelLoss = rollDegrees?.let { clamp01((abs(it) - 1f) / 3f) }
 
-        val personDx = if (person != null && referencePerson != null) referencePerson.centerX - person.centerX else null
-        val personDy = if (person != null && referencePerson != null) referencePerson.centerY - person.centerY else null
-        val personLoss = person?.let {
-            var loss = if (personBlocks) 0.6f else 0f
-            loss += 0.4f * clamp01((it.height - PERSON_MAX_HEIGHT) / 0.25f)
-            if (personDx != null && personDy != null) {
-                loss = max(loss, clamp01(3f * hypot(personDx, personDy) / SQRT2))
+        // 상반신(머리 꼭대기·어깨) 기준 비교: 상반신만 찍든 전신을 찍든 같은 기준
+        val upper = person?.upperBody()
+        val personDx = if (upper != null && target != null) target.centerX - upper.centerX else null
+        val personDy = if (upper != null && target != null) target.crownY - upper.crownY else null
+        val personScale = if (upper != null && target != null) upper.headToShoulder / target.headToShoulder else null
+        val personMissing = requirePerson && person == null
+        val personLoss = when {
+            personMissing -> 1f
+            person == null -> null
+            else -> {
+                var loss = if (personBlocks) 0.6f else 0f
+                if (personScale != null) {
+                    loss = max(loss, clamp01(abs(ln(personScale)) / ln(1.4f)))
+                } else {
+                    loss += 0.4f * clamp01((person.height - PERSON_MAX_HEIGHT) / 0.25f)
+                }
+                if (personDx != null && personDy != null) {
+                    loss = max(loss, clamp01(3f * hypot(personDx, personDy) / SQRT2))
+                }
+                clamp01(loss)
             }
-            clamp01(loss)
         }
 
         var weightSum = 0f
@@ -74,8 +112,9 @@ object TravelScorer {
             loss += part * weight
             weightSum += weight
         }
-        add(backgroundLoss, if (person != null) 0.6f else 0.8f)
-        levelLoss?.let { add(it, if (person != null) 0.15f else 0.2f) }
+        val withPerson = personLoss != null
+        add(backgroundLoss, if (withPerson) 0.6f else 0.8f)
+        levelLoss?.let { add(it, if (withPerson) 0.15f else 0.2f) }
         personLoss?.let { add(it, 0.25f) }
         val score = ((1f - loss / weightSum) * 100f).roundToInt().coerceIn(0, 100)
 
@@ -91,6 +130,11 @@ object TravelScorer {
             moveSubjectLeft = moveSubjectLeft,
             personDx = personDx,
             personDy = personDy,
+            mode = mode,
+            silhouetteBase = silhouetteBase,
+            silhouette = silhouette,
+            personMissing = personMissing,
+            personScale = personScale,
         )
     }
 
@@ -101,21 +145,49 @@ object TravelScorer {
      * 참고 사진이 없을 때의 여행지 점수. 비교할 사진 대신 **배경과 어울리는 기본 구도**를 본다.
      *
      * - 인물 없음: 수평 50% · 지평선 위치 50%
-     * - 인물 있음: 수평 25% · 인물 자리(3분의 1 선) 35% · 인물 크기 20% · 지평선 20%
+     * - 인물 있음(또는 실루엣을 띄웠는데 인물이 없음): 수평 25% · 인물 자리 35% · 인물 크기 20% · 지평선 20%
+     *   (인물 자리·크기는 실루엣이 있으면 실루엣 기준, 없으면 가까운 3분의 1 선과 최대 크기 기준)
      * - 지평선이 화면 가운데에 있으면 감점, 위나 아래 3분의 1 선이면 만점
      * - 인물이 있을 때 지평선이 머리·목을 지나가면 지평선 점수 0
      * - 잴 수 있는 게 하나도 없으면 점수 없음
      */
-    fun evaluateFree(rollDegrees: Float?, horizonY: Float?, person: PersonFrame?): SceneCheck {
+    fun evaluateFree(
+        rollDegrees: Float?,
+        horizonY: Float?,
+        person: PersonFrame?,
+        target: UpperBody? = null,
+        requirePerson: Boolean = false,
+        mode: TravelMode = TravelMode.WITH_PERSON,
+        silhouetteBase: UpperBody? = null,
+    ): SceneCheck {
         val levelLoss = rollDegrees?.let { clamp01((abs(it) - 1f) / 3f) }
-        val throughHead = person != null && horizonY != null &&
-            horizonY >= person.headroom && horizonY <= person.headroom + 0.25f * person.height
+        val upper = person?.upperBody()
+        // 머리·목 구간: 어깨선을 알면 머리 꼭대기~어깨선, 모르면 키의 위쪽 25%
+        val headBottom = upper?.shoulderY ?: person?.let { it.headroom + 0.25f * it.height }
+        val throughHead = person != null && horizonY != null && headBottom != null &&
+            horizonY >= person.headroom && horizonY <= headBottom
         val horizonLoss = horizonY?.let {
             if (throughHead) 1f else clamp01(distanceToThird(it) / (1f / 6f))
         }
-        val thirdDx = person?.let { nearestThird(it.centerX) - it.centerX }
-        val placeLoss = thirdDx?.let { clamp01(abs(it) / 0.17f) }
-        val sizeLoss = person?.let { clamp01((it.height - PERSON_MAX_HEIGHT) / 0.25f) }
+        val personMissing = requirePerson && person == null
+        // 실루엣이 있으면 실루엣 자리·크기, 없으면 가까운 3분의 1 선과 최대 크기 기준
+        val personX = upper?.centerX ?: person?.centerX
+        val thirdDx = if (target == null) personX?.let { nearestThird(it) - it } else null
+        val personDx = if (upper != null && target != null) target.centerX - upper.centerX else null
+        val personDy = if (upper != null && target != null) target.crownY - upper.crownY else null
+        val personScale = if (upper != null && target != null) upper.headToShoulder / target.headToShoulder else null
+        val placeLoss = when {
+            personMissing -> 1f
+            personDx != null && personDy != null -> clamp01(3f * hypot(personDx, personDy) / SQRT2)
+            thirdDx != null -> clamp01(abs(thirdDx) / 0.17f)
+            else -> null
+        }
+        val sizeLoss = when {
+            personMissing -> 1f
+            personScale != null -> clamp01(abs(ln(personScale)) / ln(1.4f))
+            person != null -> clamp01((person.height - PERSON_MAX_HEIGHT) / 0.25f)
+            else -> null
+        }
 
         var weightSum = 0f
         var loss = 0f
@@ -124,7 +196,7 @@ object TravelScorer {
             loss += part * weight
             weightSum += weight
         }
-        if (person == null) {
+        if (person == null && !personMissing) {
             add(levelLoss, 0.5f)
             add(horizonLoss, 0.5f)
         } else {
@@ -135,7 +207,8 @@ object TravelScorer {
         }
         // 지평선도 인물도 없으면(도시 골목 등) 수평 하나로는 구도를 판단할 수 없다.
         // 점수를 주면 수평만 맞춰도 100점이 되어 자동 촬영이 아무 곳이나 찍으므로 점수를 매기지 않는다.
-        val measurable = horizonY != null || person != null
+        // 단, 실루엣 모드에서 인물이 아직 없으면(personMissing) 낮은 점수로 "서 주세요"를 안내한다.
+        val measurable = horizonY != null || person != null || personMissing
         val score = if (measurable && weightSum > 0f) ((1f - loss / weightSum) * 100f).roundToInt().coerceIn(0, 100) else null
 
         return SceneCheck(
@@ -143,9 +216,16 @@ object TravelScorer {
             score = score,
             rollDegrees = rollDegrees,
             personHeight = person?.height,
+            personDx = personDx,
+            personDy = personDy,
             horizonY = horizonY,
             horizonThroughHead = throughHead,
             personThirdDx = thirdDx,
+            mode = mode,
+            silhouetteBase = silhouetteBase,
+            silhouette = target?.takeIf { requirePerson },
+            personMissing = personMissing,
+            personScale = personScale,
         )
     }
 

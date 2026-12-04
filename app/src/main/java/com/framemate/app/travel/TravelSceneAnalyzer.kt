@@ -5,7 +5,11 @@ import android.graphics.Matrix
 import androidx.camera.core.ImageProxy
 import com.framemate.app.analysis.CompositionAnalyzer
 import com.framemate.app.analysis.CompositionResult
+import com.framemate.app.analysis.PersonFrame
 import com.framemate.app.analysis.ShootingGoal
+import com.framemate.app.analysis.TravelMode
+import com.framemate.app.analysis.UpperBody
+import com.framemate.app.analysis.upperBody
 import kotlin.math.exp
 import kotlin.math.ln
 
@@ -16,6 +20,7 @@ import kotlin.math.ln
  * - 인물 분석 결과는 그대로 받고, [CompositionResult.score]만 여행지 점수로 바꾸고
  *   [CompositionResult.scene]에 판단 내용을 담는다. (점수 배지·자동 촬영·결과 화면이 그대로 동작)
  * - 참고 사진이 있으면 배경 윤곽선 비교, 없으면 수평·지평선·인물 자리로 배경과의 조화를 본다.
+ * - "풍경만" / "인물과 함께" 모드와 상반신 실루엣 자리는 [setPersonGuide]로 받는다.
  * - 목표가 "참고 비교"(기본)가 아니면(인물 중심, 삼분할 등을 직접 고른 경우) 인물 분석 결과를 그대로 돌려준다.
  * - 프레임 밝기는 [inner]가 이미지를 닫기 전에 먼저 읽는다.
  */
@@ -31,6 +36,24 @@ class TravelSceneAnalyzer(private val inner: CompositionAnalyzer) : CompositionA
     @Volatile private var referenceVersion = 0L
     @Volatile private var rollDegrees: Float? = null
 
+    // 인물 안내 설정 (화면에서 바꿈). modeChoice가 null이면 자동:
+    // 참고 사진에 인물이 있으면 "인물과 함께", 없으면 "풍경만"
+    @Volatile private var modeChoice: TravelMode? = null
+    @Volatile private var silhouetteVisible = true
+    @Volatile private var silhouetteOffsetX = 0f
+    @Volatile private var silhouetteOffsetY = 0f
+    @Volatile private var silhouetteScale = 1f
+    // 포토스팟에 저장된 인물 위치 (참고 사진 원본 기준)와 그 사진의 세로 ÷ 가로
+    @Volatile private var placement: PersonPlacement? = null
+    @Volatile private var placementPhotoAspect: Float? = null
+
+    // 모드·실루엣 표시·포토스팟 위치가 바뀌면 올라간다. 이전 설정으로 만든 결과는 isCurrent에서 거른다.
+    // 실루엣을 끌어 옮기거나 크기를 바꾸는 중에는 올리지 않는다 (드래그 중 결과가 계속 버려지지 않게).
+    @Volatile private var guideVersion = 0L
+    // 화면 크기·변환이 바뀌면 올라간다. 흔들림 보정 상태를 비우는 데 쓴다.
+    @Volatile private var viewVersion = 0L
+    private var smoothViewVersion = 0L
+
     // 분석 스레드에서만 쓰는 흔들림 줄이기 상태
     private var smoothVersion = -1L
     private var smoothed: Alignment? = null
@@ -41,22 +64,59 @@ class TravelSceneAnalyzer(private val inner: CompositionAnalyzer) : CompositionA
         rollDegrees = degrees
     }
 
+    /**
+     * 인물 안내 설정.
+     * @param mode 촬영 모드. null이면 자동 (참고 사진에 인물이 있으면 "인물과 함께")
+     * @param showSilhouette "인물과 함께"에서 실루엣 자리를 안내할지
+     * @param scale 사용자가 두 손가락으로 조절한 실루엣 크기 배율
+     * @param offsetX 사용자가 실루엣을 옮긴 거리 (화면 비율)
+     */
+    fun setPersonGuide(mode: TravelMode?, showSilhouette: Boolean, scale: Float, offsetX: Float, offsetY: Float) {
+        val changed = mode != modeChoice || showSilhouette != silhouetteVisible
+        modeChoice = mode
+        silhouetteVisible = showSilhouette
+        silhouetteScale = scale
+        silhouetteOffsetX = offsetX
+        silhouetteOffsetY = offsetY
+        if (changed) guideVersion++
+    }
+
+    /**
+     * 포토스팟에 저장된 인물 위치. 있으면 실루엣 자동 위치보다 먼저 쓴다.
+     * @param photoAspect 참고 사진 **원본**의 세로 ÷ 가로 (아직 모르면 null → 자동 위치)
+     */
+    fun setPlacement(placement: PersonPlacement?, photoAspect: Float?) {
+        val changed = placement != this.placement || photoAspect != placementPhotoAspect
+        this.placement = placement
+        placementPhotoAspect = photoAspect
+        if (changed) guideVersion++
+    }
+
     override fun setGoal(goal: ShootingGoal) {
         synchronized(lock) { this.goal = goal }
         inner.setGoal(goal)
     }
 
     override fun setViewport(width: Int, height: Int) {
-        synchronized(lock) { viewWidth = width; viewHeight = height }
+        synchronized(lock) {
+            if (viewWidth != width || viewHeight != height) viewVersion++
+            viewWidth = width; viewHeight = height
+        }
         inner.setViewport(width, height)
     }
 
     override fun updateViewTransform(sensorToView: Matrix?) {
-        synchronized(lock) { this.sensorToView = sensorToView?.let(::Matrix) }
+        synchronized(lock) {
+            if (sensorToView != this.sensorToView) viewVersion++
+            this.sensorToView = sensorToView?.let(::Matrix)
+        }
         inner.updateViewTransform(sensorToView)
     }
 
-    override fun isCurrent(result: CompositionResult): Boolean = inner.isCurrent(result)
+    override fun isCurrent(result: CompositionResult): Boolean =
+        inner.isCurrent(result) && (result.scene == null || result.scene.guideVersion == guideVersion)
+
+    override fun referencePerson(): PersonFrame? = inner.referencePerson()
 
     override fun setReference(bitmap: Bitmap?) {
         reference = bitmap?.let { runCatching { SceneMatcher.edges(SceneImages.grayFromBitmap(it)) }.getOrNull() }
@@ -79,6 +139,15 @@ class TravelSceneAnalyzer(private val inner: CompositionAnalyzer) : CompositionA
         var gray: FloatArray? = null
         var alignment: Alignment? = null
         var horizon: Float? = null
+        // 화면 크기·변환이 바뀌면 이전 화면 기준으로 맞춰 둔 흔들림 보정 값을 버린다 (분석 스레드)
+        val view = viewVersion
+        if (view != smoothViewVersion) {
+            smoothViewVersion = view
+            smoothed = null
+            misses = 0
+            smoothedHorizon = null
+            horizonMisses = 0
+        }
         if (useScene) {
             gray = if (viewToBuffer != null && vw > 0 && vh > 0) {
                 runCatching { SceneImages.grayFromFrame(image, viewToBuffer, vw, vh) }.getOrNull()
@@ -91,22 +160,53 @@ class TravelSceneAnalyzer(private val inner: CompositionAnalyzer) : CompositionA
         }
         val prepared = gray != null
         val roll = rollDegrees
+        // 미리보기 세로 ÷ 가로 (자동 실루엣 어깨 폭 계산용)
+        val aspect = if (vw > 0 && vh > 0) vh.toFloat() / vw else 1.5f
 
         inner.analyze(image) { result ->
             onResult(
                 when {
                     !useScene -> result
-                    ref != null -> withScene(result, ref, prepared, alignment, roll)
-                    else -> withFreeScene(result, horizon, roll)
+                    ref != null -> withScene(result, ref, prepared, alignment, roll, aspect)
+                    else -> withFreeScene(result, horizon, roll, aspect)
                 }
             )
         }
     }
 
-    /** 참고 사진 없음: 수평·지평선·인물 자리로 판단 */
-    private fun withFreeScene(result: CompositionResult, horizon: Float?, roll: Float?): CompositionResult {
-        val person = result.subject?.takeIf { result.personDetected }
-        val scene = TravelScorer.evaluateFree(roll, horizon, person)
+    /** 지금 적용할 모드와 실루엣 (자동 자리 / 옮긴 자리) */
+    private class PersonGuide(val mode: TravelMode, val base: UpperBody?, val target: UpperBody?)
+
+    private fun personGuide(referencePerson: PersonFrame?, ref: EdgeMap?, aspect: Float): PersonGuide {
+        val mode = modeChoice ?: if (referencePerson != null) TravelMode.WITH_PERSON else TravelMode.SCENERY
+        if (mode == TravelMode.SCENERY) return PersonGuide(mode, null, null)
+        // 포토스팟 인물 위치는 참고 사진이 있을 때만 (원본 기준 → 화면 기준으로 변환, aspect는 화면 세로 ÷ 가로)
+        val fromSpot = if (ref != null) {
+            val p = placement
+            val photoAspect = placementPhotoAspect
+            if (p != null && photoAspect != null) SilhouettePlanner.fromPlacement(p, photoAspect, aspect) else null
+        } else null
+        val base = SilhouettePlanner.plan(referencePerson?.upperBody(), ref, aspect, placement = fromSpot)
+        val target = if (silhouetteVisible) {
+            SilhouettePlanner.adjusted(base, silhouetteScale, silhouetteOffsetX, silhouetteOffsetY)
+        } else null
+        return PersonGuide(mode, base, target)
+    }
+
+    /** 참고 사진 없음: 수평·지평선, "인물과 함께"면 인물 자리(실루엣 또는 3분의 1 선)로 판단 */
+    private fun withFreeScene(result: CompositionResult, horizon: Float?, roll: Float?, aspect: Float): CompositionResult {
+        val version = guideVersion
+        val guide = personGuide(null, null, aspect)
+        val person = result.subject?.takeIf { result.personDetected && guide.mode == TravelMode.WITH_PERSON }
+        val scene = TravelScorer.evaluateFree(
+            rollDegrees = roll,
+            horizonY = horizon,
+            person = person,
+            target = guide.target,
+            requirePerson = guide.target != null,
+            mode = guide.mode,
+            silhouetteBase = guide.base,
+        ).copy(guideVersion = version)
         return result.copy(score = scene.score, scene = scene)
     }
 
@@ -134,9 +234,13 @@ class TravelSceneAnalyzer(private val inner: CompositionAnalyzer) : CompositionA
         prepared: Boolean,
         alignment: Alignment?,
         roll: Float?,
+        aspect: Float,
     ): CompositionResult {
-        val person = result.subject?.takeIf { result.personDetected }
-        val referencePerson = result.target?.takeIf { person != null }
+        val referencePerson = inner.referencePerson()
+        val version = guideVersion
+        val guide = personGuide(referencePerson, ref, aspect)
+        // "풍경만"이면 화면에 사람이 있어도 점수에 넣지 않는다
+        val person = result.subject?.takeIf { result.personDetected && guide.mode == TravelMode.WITH_PERSON }
         val occlusion = if (alignment != null && person != null) {
             SceneOcclusion.check(ref, alignment, person, referencePerson)
         } else null
@@ -145,10 +249,13 @@ class TravelSceneAnalyzer(private val inner: CompositionAnalyzer) : CompositionA
             alignment = alignment,
             rollDegrees = roll,
             person = person,
-            referencePerson = referencePerson,
+            target = guide.target,
             personBlocks = occlusion?.blocks == true,
             moveSubjectLeft = occlusion?.moveLeft == true,
-        )
+            requirePerson = guide.target != null,
+            mode = guide.mode,
+            silhouetteBase = guide.base,
+        ).copy(guideVersion = version)
         return result.copy(score = scene.score, scene = scene)
     }
 

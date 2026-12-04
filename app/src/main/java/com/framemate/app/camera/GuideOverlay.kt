@@ -74,6 +74,8 @@ fun BoxScope.DefaultGuideOverlay(
     showGrid: Boolean,
     showBoxes: Boolean,
     goal: ShootingGoal = ShootingGoal.REFERENCE,
+    /** 목표 자리(흰 모서리)를 그릴지. 여행지 모드에서 실루엣을 띄우면 겹치지 않게 끈다 */
+    showTarget: Boolean = true,
 ) {
     // ── 격자 + 인물 박스 ──
     Canvas(Modifier.fillMaxSize()) {
@@ -81,7 +83,7 @@ fun BoxScope.DefaultGuideOverlay(
     }
     // 학습 카메라와 같은 모서리 표시: 목표 자리 = 흰 모서리, 현재 인물 = 노란 모서리
     if (showBoxes && result != null) {
-        result.targetBox?.let { BracketBox(it, Color.White, 28.dp) }
+        if (showTarget) result.targetBox?.let { BracketBox(it, Color.White, 28.dp) }
         result.subjectBox?.let { BracketBox(it, FmColors.Focus, 16.dp) }
     }
 

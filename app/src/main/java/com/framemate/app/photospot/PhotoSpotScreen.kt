@@ -1,5 +1,7 @@
 package com.framemate.app.photospot
 
+import com.framemate.app.travel.PersonPlacement
+import com.framemate.app.travel.personPlacement
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -56,7 +58,8 @@ import kotlinx.coroutines.launch
 fun PhotoSpotScreen(
     userId: String,
     email: String,
-    onStartFollowing: (Uri) -> Unit,
+    /** 참고 사진과 포토스팟에 저장된 실루엣 인물 위치(없으면 null) */
+    onStartFollowing: (Uri, PersonPlacement?) -> Unit,
     onStartWithoutReference: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -84,8 +87,9 @@ fun PhotoSpotScreen(
 
     fun startFollowing(spot: PhotoSpot) {
         val uri = spot.referenceUri
+        val placement = spot.personPlacement()
         if (uri != null) {
-            onStartFollowing(uri)
+            onStartFollowing(uri, placement)
             return
         }
         val url = spot.imageUrl.orEmpty()
@@ -94,7 +98,7 @@ fun PhotoSpotScreen(
         scope.launch {
             val cached = cacheReferencePhoto(context, url)
             loadingImageId = null
-            if (cached != null) onStartFollowing(cached)
+            if (cached != null) onStartFollowing(cached, placement)
             else message = "참고 사진을 내려받지 못했어요. 사진 주소와 인터넷 연결을 확인해 주세요."
         }
     }
@@ -141,7 +145,7 @@ fun PhotoSpotScreen(
                 Text("참고 사진을 저장해 두고 카메라 오버레이로 구도를 맞춰보세요.")
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = { editingSpot = null; pickedLocation = null; showEditor = true }) { Text("포토스팟 추가") }
-                    OutlinedButton(onClick = onStartWithoutReference) { Text("바로 촬영") }
+                    OutlinedButton(onClick = onStartWithoutReference) { Text("카메라 열기") }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(email.ifBlank { "로그인됨" }, modifier = Modifier.weight(1f))

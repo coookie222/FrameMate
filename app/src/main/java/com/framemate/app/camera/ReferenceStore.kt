@@ -62,7 +62,7 @@ object ReferenceStore {
  * 따라 찍기 카메라에 어디서 들어왔는지. 마지막 참고 사진을 들어온 곳마다 따로 기억한다.
  *
  * - [FOLLOW]: 홈의 "따라 찍기"
- * - [PHOTO_SPOT]: 여행지 포토스팟 탭 ("이 구도로 촬영", "바로 촬영")
+ * - [PHOTO_SPOT]: 여행지 포토스팟 탭 ("이 구도로 촬영", "카메라 열기")
  */
 enum class ReferenceSlot(val dirName: String) {
     /** 예전 버전과 같은 폴더를 써서, 업데이트 전에 고른 사진도 그대로 이어진다. */
