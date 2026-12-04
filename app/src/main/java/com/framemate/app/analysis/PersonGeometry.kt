@@ -8,6 +8,12 @@ import com.google.mlkit.vision.pose.PoseLandmark
 data class Landmark(val type: Int, val x: Float, val y: Float, val confidence: Float)
 
 internal object PersonGeometry {
+    /**
+     * Crown height above the top face landmark, as a fraction of the face-to-shoulder distance.
+     * Raised from .5 after real-device review: .5 placed the crown below the hairline (PR #13).
+     */
+    internal const val CROWN_FACE_RATIO = .65f
+
     private val torso = setOf(PoseLandmark.LEFT_SHOULDER, PoseLandmark.RIGHT_SHOULDER,
         PoseLandmark.LEFT_HIP, PoseLandmark.RIGHT_HIP)
 
@@ -38,7 +44,7 @@ internal object PersonGeometry {
         // A conservative crown estimate, applied identically to still/live normalized points.
         // Face below shoulders (e.g. extreme pose) does not produce a fabricated extension.
         val crown = if (hasUpperBody && shoulderY > faceY)
-            (facePoints.minOf { it.y } - .5f * (shoulderY - faceY)).coerceAtLeast(0f)
+            (facePoints.minOf { it.y } - CROWN_FACE_RATIO * (shoulderY - faceY)).coerceAtLeast(0f)
         else jointTop
         val t = minOf(jointTop, crown)
         val b = visible.maxOf { it.y }
