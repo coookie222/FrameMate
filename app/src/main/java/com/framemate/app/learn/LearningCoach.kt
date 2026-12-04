@@ -45,6 +45,7 @@ enum class CheckKind(val chip: String, val reportLabel: String) {
     HEADROOM("머리 위 여백", "머리 위 여백"),
     SCENE_RATIO("인물 : 배경 비율", "인물 비율"),
     THIRDS_LINE("삼분할선 거리", "삼분할선 거리"),
+    /** 확장 기능(시선 방향 여유)용으로 남겨 둔다. 현재 학습 목표의 체크 항목에서는 쓰지 않는다. */
     LEAD_ROOM("시선 방향 여유", "시선 방향 여유"),
 }
 
@@ -101,6 +102,7 @@ object Thresholds {
     val HEADROOM = 0.08f..0.15f
     val SCENE_RATIO = 0.20f..0.35f
     const val THIRDS_TOLERANCE = 0.04f
+    /** 확장 기능(시선 방향 여유)용. 현재 삼분할 평가에서는 쓰지 않는다. */
     const val LEAD_ROOM_MIN = 1.5f
 }
 
