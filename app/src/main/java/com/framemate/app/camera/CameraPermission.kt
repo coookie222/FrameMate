@@ -1,5 +1,6 @@
 package com.framemate.app.camera
 
+import com.framemate.app.ui.theme.FmColors
 import android.Manifest
 import android.app.Activity
 import android.content.Context
@@ -79,21 +80,21 @@ fun CameraPermissionGate(content: @Composable () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black)
+            .background(FmColors.SurfaceBase)
             .padding(32.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
             text = "사진을 찍으려면 카메라 권한이 필요해요.",
-            color = Color.White,
+            color = FmColors.Fg,
             style = MaterialTheme.typography.titleMedium,
             textAlign = TextAlign.Center,
         )
         if (permanentlyDenied) {
             Text(
                 text = "설정 → 권한 → 카메라에서 '앱 사용 중에만 허용'을 선택해 주세요.",
-                color = Color.LightGray,
+                color = FmColors.Fg2,
                 style = MaterialTheme.typography.bodyMedium,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.padding(top = 8.dp),

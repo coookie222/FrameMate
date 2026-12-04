@@ -1,5 +1,14 @@
 package com.framemate.app.camera
 
+import androidx.compose.ui.unit.Dp
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.border
+import com.framemate.app.ui.components.fractionOffset
+import com.framemate.app.ui.components.cornerBrackets
+import com.framemate.app.ui.theme.FmType
+import com.framemate.app.ui.theme.FmShape
+import com.framemate.app.ui.theme.FmColors
 import android.graphics.RectF
 import android.os.SystemClock
 import androidx.compose.foundation.layout.Arrangement
@@ -19,6 +28,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Row
@@ -33,31 +43,27 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.framemate.app.analysis.CompositionResult
 import com.framemate.app.analysis.Direction
 
-private val Good = Color(0xFF4CD964)
-private val Okay = Color(0xFFFFCC00)
-private val Bad = Color(0xFFFF6B5E)
 
 fun scoreColor(score: Int): Color = when {
-    score >= 80 -> Good
-    score >= 50 -> Okay
-    else -> Bad
+    // 밝은 배경에서도 잘 보이도록 앱 테마의 진한 색 사용
+    score >= 80 -> FmColors.OkText
+    score >= 50 -> FmColors.FocusText
+    else -> FmColors.AdjustText
 }
 
 /**
- * 카메라 영역(3:4) 위에 그리는 기본 가이드.
+ * 카메라 영역(2:3) 위에 그리는 기본 가이드.
  * - 삼분할 격자, 목표 위치(점선), 현재 인물 위치(실선)
- * - 왼쪽 위 구도 점수 배지
+ * - (구도 점수 배지는 상단 바 가운데, CameraScreen)
  * - 아래쪽 코칭 카드
  *
  * 코칭 카드 디자인은 UI 담당(정아람)이 [CameraScreen]의 guideOverlay로 교체할 수 있다.
@@ -72,34 +78,16 @@ fun BoxScope.DefaultGuideOverlay(
     // ── 격자 + 인물 박스 ──
     Canvas(Modifier.fillMaxSize()) {
         if (showGrid) drawThirdsGrid()
-        if (showBoxes && result != null) {
-            result.targetBox?.let { drawNormalizedBox(it, Color.White, dashed = true) }
-            result.subjectBox?.let {
-                drawNormalizedBox(it, result.score?.let(::scoreColor) ?: Color.White, dashed = false)
-            }
-        }
+    }
+    // 학습 카메라와 같은 모서리 표시: 목표 자리 = 흰 모서리, 현재 인물 = 노란 모서리
+    if (showBoxes && result != null) {
+        result.targetBox?.let { BracketBox(it, Color.White, 28.dp) }
+        result.subjectBox?.let { BracketBox(it, FmColors.Focus, 16.dp) }
     }
 
     if (result == null) return
 
-    // ── 점수 배지 ──
-    result.score?.let { score ->
-        val animated by animateFloatAsState(score.toFloat(), label = "score")
-        Box(
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .padding(12.dp)
-                .background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(12.dp))
-                .padding(horizontal = 12.dp, vertical = 6.dp),
-        ) {
-            Text(
-                text = "구도 ${animated.toInt()}점",
-                color = scoreColor(score),
-                fontWeight = FontWeight.Bold,
-                fontSize = 18.sp,
-            )
-        }
-    }
+    // 점수 배지는 학습 카메라처럼 상단 바 가운데에 있다 (CameraScreen)
 
     // ── 코칭 카드: 체크리스트 + 행동 안내 + 숫자 ──
     var praiseIndex by remember { mutableIntStateOf(0) }
@@ -117,7 +105,7 @@ fun BoxScope.DefaultGuideOverlay(
         modifier = Modifier
             .align(Alignment.BottomCenter)
             .fillMaxWidth()
-            .padding(12.dp),
+            .padding(8.dp),
         label = "coaching",
     ) { current ->
         if (current != null) CoachingCard(current)
@@ -135,7 +123,7 @@ fun BoxScope.DefaultGuideOverlay(
 private const val MIN_HOLD_MS = 1500L
 
 @Composable
-private fun rememberHeldCoaching(candidate: Coaching?): Coaching? {
+fun rememberHeldCoaching(candidate: Coaching?): Coaching? {
     var held by remember { mutableStateOf(candidate) }
     var lastChange by remember { mutableLongStateOf(0L) }
     val prev = held
@@ -159,54 +147,128 @@ private fun rememberHeldCoaching(candidate: Coaching?): Coaching? {
     }
 }
 
+/**
+ * 점수 배지 ("구도 72점"). 따라 찍기·학습 카메라 공용.
+ * 80점 이상 초록, 50점 이상 노랑, 그 아래 빨강.
+ */
 @Composable
-private fun CoachingCard(c: Coaching) {
+fun CameraScoreBadge(score: Int?, modifier: Modifier = Modifier) {
+    // 학습 카메라와 같은 모양: 평소 반투명 흰색, 기준 점수(자동 촬영 점수) 이상이면 노랑
+    val success = (score ?: 0) >= AUTO_CAPTURE_SCORE
+    val animated by animateFloatAsState((score ?: 0).toFloat(), label = "score")
+    Row(
+        modifier = modifier
+            .height(34.dp)
+            .then(
+                if (success) Modifier.background(FmColors.Focus, FmShape)
+                else Modifier
+                    .background(FmColors.OverlayLight, FmShape)
+                    .border(1.dp, FmColors.Border10, FmShape),
+            )
+            .padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        Text(
+            "구도 점수",
+            fontSize = 13.sp,
+            fontWeight = if (success) FontWeight.Bold else FontWeight.Medium,
+            color = FmColors.Fg,
+        )
+        Text(if (score == null) "—" else animated.toInt().toString(), style = FmType.numeric(15f), color = FmColors.Fg)
+    }
+}
+
+/** 코칭 카드 배경 불투명도. 글씨가 잘 읽히는 선에서 미리보기가 비쳐 보이게. */
+const val COACHING_CARD_ALPHA = 0.65f
+
+/**
+ * 코칭 카드 (체크리스트 + 화살표 + 행동 문구 + 숫자). 따라 찍기·학습 카메라 공용.
+ * @param actionLabel 카드 아래 작은 링크 (예: "왜 그런가요?"). null이면 표시 안 함.
+ */
+@Composable
+fun CoachingCard(
+    c: Coaching,
+    actionLabel: String? = null,
+    onAction: () -> Unit = {},
+) {
+    // 카메라 화면을 덜 가리도록 두 줄짜리 납작한 카드
+    // 1줄: 화살표 + 행동 문구        2줄: 숫자 · 체크 점 · 링크
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(Color.Black.copy(alpha = 0.68f), RoundedCornerShape(16.dp))
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+            // 반투명 카드: 뒤의 미리보기가 비쳐 보여 화면을 덜 가린다
+            .background(FmColors.SurfaceRaised.copy(alpha = COACHING_CARD_ALPHA), FmShape)
+            .border(1.dp, FmColors.Border10, FmShape)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        if (c.checks.isNotEmpty()) {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                c.checks.forEach { item ->
-                    Text(
-                        text = (if (item.ok) "✓ " else "! ") + item.label,
-                        color = if (item.ok) Good else Bad,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier
-                            .background(Color.White.copy(alpha = 0.08f), RoundedCornerShape(50))
-                            .padding(horizontal = 10.dp, vertical = 4.dp),
-                    )
-                }
-            }
-        }
         Row(verticalAlignment = Alignment.CenterVertically) {
             val arrow = if (c.good) "✓" else c.direction.arrow
             if (arrow.isNotEmpty()) {
                 Text(
                     text = arrow,
-                    color = if (c.good) Good else Okay,
-                    fontSize = 28.sp,
+                    color = if (c.good) FmColors.OkText else FmColors.AdjustText,
+                    fontSize = 20.sp,
                     fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(end = 12.dp),
+                    modifier = Modifier.padding(end = 8.dp),
                 )
             }
-            Column {
+            Text(
+                text = c.title,
+                color = FmColors.Fg,
+                fontWeight = FontWeight.Bold,
+                fontSize = 15.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = c.detail.orEmpty(),
+                color = FmColors.Fg3,
+                fontSize = 12.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            // 체크리스트: 통과한 항목은 초록 점만, 고칠 항목만 이름을 같이 보여서 자리를 아낌
+            c.checks.forEach { item ->
                 Text(
-                    text = c.title,
-                    color = Color.White,
+                    text = if (item.ok) "●" else "● " + item.label,
+                    color = if (item.ok) FmColors.OkText else FmColors.Error,
+                    fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,
-                    style = MaterialTheme.typography.bodyLarge,
+                    maxLines = 1,
+                    modifier = Modifier.padding(start = 6.dp),
                 )
-                c.detail?.let {
-                    Text(text = it, color = Color.LightGray, fontSize = 13.sp)
-                }
+            }
+            if (actionLabel != null) {
+                Text(
+                    text = actionLabel,
+                    color = FmColors.FocusText,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier
+                        .padding(start = 8.dp)
+                        .clickable(onClick = onAction),
+                )
             }
         }
     }
+}
+
+/** 0~1 정규화 영역을 모서리 괄호로 표시 (학습 카메라의 cornerBrackets 재사용) */
+@Composable
+private fun BracketBox(box: RectF, color: Color, length: Dp) {
+    Box(
+        Modifier
+            .fractionOffset(x = box.left.coerceIn(0f, 1f), y = box.top.coerceIn(0f, 1f))
+            .fillMaxWidth(box.width().coerceIn(0f, 1f))
+            .fillMaxHeight(box.height().coerceIn(0f, 1f))
+            .cornerBrackets(color = color, length = length, outset = 1.dp),
+    )
 }
 
 private fun DrawScope.drawThirdsGrid() {
@@ -219,14 +281,3 @@ private fun DrawScope.drawThirdsGrid() {
     }
 }
 
-private fun DrawScope.drawNormalizedBox(box: RectF, color: Color, dashed: Boolean) {
-    drawRect(
-        color = color,
-        topLeft = Offset(box.left * size.width, box.top * size.height),
-        size = Size(box.width() * size.width, box.height() * size.height),
-        style = Stroke(
-            width = 2.dp.toPx(),
-            pathEffect = if (dashed) PathEffect.dashPathEffect(floatArrayOf(16f, 12f)) else null,
-        ),
-    )
-}

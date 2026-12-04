@@ -95,11 +95,15 @@ sealed interface Coaching {
     }
 }
 
-/** 목표별 기준. 피그마 3안의 예시 값(머리 위 8–15%, 인물 크기 45–60%)을 그대로 사용. */
+/**
+ * 목표별 기준. 인물 크기는 피그마 3안의 예시 값(45–60%).
+ * 머리 위 여백은 실기기(2:3)에서 8–15%가 너무 바짝 붙어 12–30%로 넓힘 (상단 바 아래 보이는 영역 기준).
+ * 잘 찍힌 반신 인물 사진 4장의 머리 위 여백이 약 12~31%였음.
+ */
 object Thresholds {
     val PORTRAIT_SIZE = 0.45f..0.60f
     const val PORTRAIT_CENTER_TOLERANCE = 0.08f
-    val HEADROOM = 0.08f..0.15f
+    val HEADROOM = 0.12f..0.30f
     val SCENE_RATIO = 0.20f..0.35f
     const val THIRDS_TOLERANCE = 0.04f
     /** 확장 기능(시선 방향 여유)용. 현재 삼분할 평가에서는 쓰지 않는다. */
@@ -108,7 +112,11 @@ object Thresholds {
 
 object LearningCoach {
 
-    fun evaluate(goal: LearningGoal, subject: SubjectBox?): Coaching {
+    /**
+     * @param topInset 미리보기 위쪽에서 상단 바에 가려지는 높이 (0~1, 미리보기 높이 대비).
+     *   머리 위 여백은 이 아래, 실제로 보이는 영역 기준으로 잰다.
+     */
+    fun evaluate(goal: LearningGoal, subject: SubjectBox?, topInset: Float = 0f): Coaching {
         if (subject == null || listOf(subject.left, subject.top, subject.right, subject.bottom, subject.headroom)
                 .any { !it.isFinite() } || subject.right <= subject.left || subject.height <= 0f)
             return Coaching.Searching
@@ -116,7 +124,7 @@ object LearningCoach {
         if (s.right <= s.left || s.height <= 0f || s.headroom > s.bottom) return Coaching.Searching
         return when (goal) {
             LearningGoal.PORTRAIT -> build(
-                checks = listOf(size(s, 0.35f), position(s, 0.30f), headroom(s, 0.35f)),
+                checks = listOf(size(s, 0.35f), position(s, 0.30f), headroom(s, 0.35f, topInset)),
                 successTitle = "딱 맞았어요",
                 successBody = "이대로 셔터를 눌러 보세요.",
             )
@@ -182,14 +190,20 @@ object LearningCoach {
             display = where, target = "가운데", barScale = 1f)
     }
 
-    private fun headroom(s: SubjectBox, weight: Float): CheckResult {
-        val v = s.headroom
+    /** 상단 바 아래(보이는 영역 맨 위)부터 정수리까지를 보이는 영역 높이 대비로 잰다. */
+    internal fun visibleHeadroom(headroom: Float, topInset: Float): Float {
+        val inset = if (topInset.isFinite()) topInset.coerceIn(0f, 0.4f) else 0f
+        return ((headroom - inset) / (1f - inset)).coerceIn(0f, 1f)
+    }
+
+    private fun headroom(s: SubjectBox, weight: Float, topInset: Float): CheckResult {
+        val v = visibleHeadroom(s.headroom, topInset)
         val range = Thresholds.HEADROOM
         val (headline, advice) = when {
             v > range.endInclusive -> "머리 위가 너무 비어 있어요" to
-                "카메라를 살짝 내려서 머리 위에는\n손가락 한 마디만큼만 남겨 보세요."
+                "카메라를 살짝 내려서\n머리 위 빈 공간을 줄여 보세요."
             v < range.start -> "머리 위가 너무 꽉 차 있어요" to
-                "카메라를 살짝 올려서 머리 위에\n손가락 한 마디만큼 여유를 주세요."
+                "카메라를 살짝 올려서\n머리 위에 여유를 주세요."
             else -> "머리 위 여백이 알맞아요" to ""
         }
         // 막대 눈금: 0~50% (디자인 L05와 같은 비율)

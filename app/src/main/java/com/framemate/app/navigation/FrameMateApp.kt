@@ -1,14 +1,11 @@
 package com.framemate.app.navigation
 
-import android.app.Activity
 import android.net.Uri
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -19,8 +16,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
-import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
@@ -69,14 +64,14 @@ private object Routes {
  * 학습: 목표 선택 → 학습 카메라 → 촬영 리포트, 카메라 ↔ 원리 상세
  * 따라 찍기: 기존 카메라 흐름([followFlow], 이지현) 그대로 사용
  *
- * @param analyzerFactory 학습 카메라용 분석기 팩토리. 해당 경로가 소유하고 종료 시 해제한다.
+ * @param analyzerFactory 학습 카메라용 분석기. 실제 분석 모듈이 합쳐지면 여기서 교체.
  */
 @Composable
 fun FrameMateApp(
     userId: String,
     email: String,
     onSignOut: () -> Unit,
-    followFlow: @Composable (referenceUri: Uri?, slot: ReferenceSlot) -> Unit,
+    followFlow: @Composable (referenceUri: Uri?, slot: ReferenceSlot, onExit: () -> Unit) -> Unit,
     analyzerFactory: () -> CompositionAnalyzer = { MlKitCompositionAnalyzer() },
 ) {
     val context = LocalContext.current.applicationContext
@@ -106,7 +101,7 @@ private fun AppNavHost(
     user: User,
     practice: PracticeRepository,
     onSignOut: () -> Unit,
-    followFlow: @Composable (referenceUri: Uri?, slot: ReferenceSlot) -> Unit,
+    followFlow: @Composable (referenceUri: Uri?, slot: ReferenceSlot, onExit: () -> Unit) -> Unit,
     analyzerFactory: () -> CompositionAnalyzer,
 ) {
     val nav = rememberNavController()
@@ -114,6 +109,8 @@ private fun AppNavHost(
     var followReferenceUri by rememberSaveable { mutableStateOf<Uri?>(null) }
     // 홈 "따라 찍기"와 포토스팟 탭은 마지막 참고 사진을 따로 기억한다
     var followSlot by rememberSaveable { mutableStateOf(ReferenceSlot.FOLLOW) }
+    // 하단 탭 상태를 여기서 들고 있어서, 촬영 결과 화면의 "홈으로"가 홈 탭으로 돌아갈 수 있다
+    var mainTab by rememberSaveable { mutableStateOf(MainTab.HOME) }
 
     NavHost(nav, startDestination = Routes.MAIN) {
         composable(Routes.MAIN) {
@@ -123,6 +120,8 @@ private fun AppNavHost(
                 user = user,
                 records = records,
                 nav = nav,
+                tab = mainTab,
+                onTabChange = { mainTab = it },
                 onSignOut = onSignOut,
                 onStartFollowing = { uri ->
                     followReferenceUri = uri
@@ -205,9 +204,12 @@ private fun AppNavHost(
         }
 
         composable(Routes.FOLLOW) {
-            DarkSystemBars()
-            // 따라 찍기 화면은 카메라 담당 화면(어두운 테마)을 그대로 쓴다
-            MaterialTheme(colorScheme = darkColorScheme()) { followFlow(followReferenceUri, followSlot) }
+            // 따라 찍기도 학습 카메라와 같은 밝은 앱 테마를 쓴다
+            followFlow(followReferenceUri, followSlot) {
+                // 촬영 결과 화면 "홈으로": 홈 탭으로 바꾸고 메인 화면까지 돌아감
+                mainTab = MainTab.HOME
+                nav.popBackStack(Routes.MAIN, inclusive = false)
+            }
         }
     }
 }
@@ -219,6 +221,8 @@ private fun MainTabs(
     user: User,
     records: List<PracticeRecord>,
     nav: NavHostController,
+    tab: MainTab,
+    onTabChange: (MainTab) -> Unit,
     onSignOut: () -> Unit,
     onStartFollowing: (Uri) -> Unit,
     /** 포토스팟 탭의 "바로 촬영" */
@@ -226,10 +230,9 @@ private fun MainTabs(
     /** 홈의 "따라 찍기" */
     onStartFollowFromHome: () -> Unit,
 ) {
-    var tab by rememberSaveable { mutableStateOf(MainTab.HOME) }
     fun openTab(next: MainTab) {
         if (next == MainTab.LEARN) nav.navigate(Routes.learnGoal(records.lastOrNull()?.goal ?: LearningGoal.PORTRAIT))
-        else tab = next
+        else onTabChange(next)
     }
 
     Column(Modifier.fillMaxSize()) {
@@ -242,13 +245,13 @@ private fun MainTabs(
                 MainTab.HOME, MainTab.LEARN -> HomeScreen(
                     userName = user.name,
                     records = records,
-                    onProfile = { tab = MainTab.RECORDS },
+                    onProfile = { onTabChange(MainTab.RECORDS) },
                     onContinue = { nav.navigate(Routes.learnCamera(it)) },
                     onFollow = onStartFollowFromHome,
-                    onTravel = { tab = MainTab.TRAVEL },
+                    onTravel = { onTabChange(MainTab.TRAVEL) },
                     onLearn = { openTab(MainTab.LEARN) },
                     onOpenReport = { nav.navigate(Routes.report(it.id, fromCamera = false)) },
-                    onSeeAllReports = { tab = MainTab.RECORDS },
+                    onSeeAllReports = { onTabChange(MainTab.RECORDS) },
                 )
                 // 앱 바깥(MainActivity)은 어두운 테마라서, 다른 탭처럼 밝은 배경과 글자색을 깔아 준다.
                 MainTab.TRAVEL -> Surface(color = FmColors.SurfaceBase, contentColor = FmColors.Fg) {
@@ -262,7 +265,7 @@ private fun MainTabs(
                 MainTab.RECORDS -> RecordsScreen(
                     user = user,
                     records = records,
-                    onBrowseSpots = { tab = MainTab.TRAVEL },
+                    onBrowseSpots = { onTabChange(MainTab.TRAVEL) },
                     onSignOut = onSignOut,
                 )
             }
@@ -273,19 +276,3 @@ private fun MainTabs(
 
 private fun androidx.navigation.NavBackStackEntry.goalArg(): LearningGoal =
     arguments?.getString("goal")?.let { runCatching { LearningGoal.valueOf(it) }.getOrNull() } ?: LearningGoal.PORTRAIT
-
-/** 검은 카메라 화면에서는 상태 표시줄 아이콘을 밝게, 나가면 다시 어둡게. */
-@Composable
-private fun DarkSystemBars() {
-    val view = LocalView.current
-    DisposableEffect(view) {
-        val window = (view.context as? Activity)?.window ?: return@DisposableEffect onDispose {}
-        val controller = WindowCompat.getInsetsController(window, view)
-        controller.isAppearanceLightStatusBars = false
-        controller.isAppearanceLightNavigationBars = false
-        onDispose {
-            controller.isAppearanceLightStatusBars = true
-            controller.isAppearanceLightNavigationBars = true
-        }
-    }
-}

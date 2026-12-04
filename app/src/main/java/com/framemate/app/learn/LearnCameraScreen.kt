@@ -1,5 +1,6 @@
 package com.framemate.app.learn
 
+import androidx.compose.foundation.layout.Spacer
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -22,15 +23,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
@@ -51,6 +49,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -62,12 +61,18 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.framemate.app.R
 import com.framemate.app.analysis.CompositionAnalyzer
+import com.framemate.app.camera.CameraScoreBadge
+import com.framemate.app.camera.CoachingCard
+import com.framemate.app.camera.rememberHeldCoaching
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import com.framemate.app.data.PracticeRecord
 import com.framemate.app.home.PhotoThumbnail
 import com.framemate.app.ui.components.BarIconButton
 import com.framemate.app.ui.theme.FmColors
 import com.framemate.app.ui.theme.FmShape
-import com.framemate.app.ui.theme.FmType
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import java.io.File
@@ -149,12 +154,16 @@ fun LearnCameraScreen(
     LaunchedEffect(flashOn) {
         controller.imageCaptureFlashMode = if (flashOn) ImageCapture.FLASH_MODE_ON else ImageCapture.FLASH_MODE_OFF
     }
+    // 상단 바(닫기·점수·플래시)가 미리보기 위를 덮는 높이. 머리 위 여백은 이 아래부터 잰다.
+    val topBarHeight = 56.dp
+    val topBarPx = with(LocalDensity.current) { topBarHeight.roundToPx() }
     DisposableEffect(lifecycleOwner, analyzer, granted, resumed) {
         if (!granted || !resumed) return@DisposableEffect onDispose { }
         val executor = Executors.newSingleThreadExecutor()
         val binding = LearningAnalysisSession(analyzer, currentGoal, ContextCompat.getMainExecutor(context)) {
             frame = it
         }
+        binding.setTopInset(topBarPx)
         binding.setViewport(viewport.width, viewport.height)
         session = binding
         controller.setImageAnalysisAnalyzer(executor, binding)
@@ -184,15 +193,17 @@ fun LearnCameraScreen(
         }
     }
 
-    val topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val evaluated = coaching as? Coaching.Evaluated
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(FmColors.SurfaceBase),
+            .background(FmColors.SurfaceBase)
+            .statusBarsPadding(),
     ) {
-        // ── 미리보기 영역 ──
+        // 따라 찍기 카메라와 같은 배치: 위에 미리보기(남는 공간 전부), 아래 조작부(필요한 높이만)
+        Spacer(Modifier.height(8.dp))
+        // ── 미리보기 영역 (사진은 화면에 보이는 범위대로 저장됨) ──
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -212,21 +223,21 @@ fun LearnCameraScreen(
                         session?.setViewport(it.width, it.height)
                     },
                 )
-                LearnOverlay(goal, coaching, subject, showGrid, measureTop = topInset + 56.dp)
+                LearnOverlay(goal, coaching, subject, showGrid, measureTop = topBarHeight)
             }
 
             // 상단 바: 닫기 · 구도 점수 · 플래시(또는 격자)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .statusBarsPadding()
                     .height(56.dp)
                     .padding(horizontal = 8.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 BarIconButton(R.drawable.ic_close, "닫기", onClose)
-                ScoreBadge(coaching)
+                // 따라 찍기 카메라와 같은 점수 배지
+                CameraScoreBadge(evaluated?.score)
                 if (goal == LearningGoal.THIRDS) {
                     BarIconButton(R.drawable.ic_grid, if (showGrid) "격자 끄기" else "격자 켜기", { showGrid = !showGrid },
                         tint = if (showGrid) null else FmColors.Fg3)
@@ -236,22 +247,29 @@ fun LearnCameraScreen(
                 }
             }
 
-            if (granted && evaluated != null && !evaluated.success && evaluated.checks.size > 1) {
-                CheckChips(
-                    evaluated.checks,
-                    Modifier
-                        .statusBarsPadding()
-                        .padding(start = 16.dp, top = 64.dp),
-                )
-            }
-
             Box(
                 Modifier
                     .align(Alignment.BottomCenter)
                     .padding(start = 12.dp, end = 12.dp, bottom = 10.dp),
             ) {
                 if (granted) {
-                    CoachingSheet(coaching, onWhy)
+                    // 따라 찍기 카메라와 같은 코칭 카드 (체크리스트 + 행동 문구 + 숫자)
+                    val card = rememberHeldCoaching(LearnCardWriter.write(coaching, subject, frame.hint))
+                    val whyKind = evaluated?.primary?.kind
+                    AnimatedContent(
+                        targetState = card,
+                        contentKey = { it?.title },
+                        transitionSpec = { fadeIn() togetherWith fadeOut() },
+                        label = "learnCoaching",
+                    ) { current ->
+                        if (current != null) {
+                            CoachingCard(
+                                current,
+                                actionLabel = if (whyKind != null && !current.good) "왜 그런가요?" else null,
+                                onAction = { whyKind?.let(onWhy) },
+                            )
+                        }
+                    }
                 } else if (denied) {
                     CameraPermissionCard(
                         onOpenSettings = {
@@ -271,7 +289,7 @@ fun LearnCameraScreen(
                 .fillMaxWidth()
                 .background(FmColors.SurfaceBase)
                 .navigationBarsPadding()
-                .padding(bottom = 28.dp),
+                .padding(top = 4.dp, bottom = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Row(
@@ -344,44 +362,10 @@ fun LearnCameraScreen(
                         )
                     },
                 )
-                Text(
-                    "후면\n카메라",
-                    style = FmType.numeric(11f),
-                    color = FmColors.Fg3,
-                    modifier = Modifier.size(48.dp),
-                )
+                // 카메라 전환 버튼 자리: 셔터가 가운데에 오도록 빈칸으로 둔다
+                Spacer(Modifier.size(48.dp))
             }
         }
-    }
-}
-
-@Composable
-private fun ScoreBadge(coaching: Coaching) {
-    val evaluated = coaching as? Coaching.Evaluated
-    val success = evaluated?.success == true
-    Row(
-        modifier = Modifier
-            .height(34.dp)
-            .then(
-                if (success) Modifier.background(FmColors.Focus, FmShape)
-                else Modifier
-                    .background(FmColors.OverlayLight, FmShape)
-                    .border(1.dp, FmColors.Border10, FmShape),
-            )
-            .padding(horizontal = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
-    ) {
-        Text(
-            "구도 점수",
-            style = TextStyle(
-                fontSize = 13.sp,
-                lineHeight = 13.sp,
-                fontWeight = if (success) FontWeight.Bold else FontWeight.Medium,
-                color = FmColors.Fg,
-            ),
-        )
-        Text(evaluated?.score?.toString() ?: "—", style = FmType.numeric(15f))
     }
 }
 

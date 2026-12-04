@@ -12,7 +12,7 @@ import kotlin.math.roundToInt
 /**
  * 참고 사진 Uri → 분석용 Bitmap.
  *
- * 화면 오버레이(ContentScale.Crop, 3:4)와 **똑같이 가운데를 3:4로 잘라서** 돌려준다.
+ * 화면 오버레이(ContentScale.Crop, 2:3)와 **똑같이 가운데를 2:3으로 잘라서** 돌려준다.
  * 그래서 분석 모듈은 참고 사진과 카메라 프레임을 같은 좌표 기준으로 비교할 수 있다.
  *
  * - EXIF 회전은 ImageDecoder가 자동으로 반영
@@ -23,6 +23,8 @@ suspend fun loadReferenceBitmap(
     context: Context,
     uri: Uri,
     maxSize: Int = 1024,
+    /** 자를 비율 (너비/높이). 실제 카메라 미리보기 비율을 넘기면 화면과 정확히 같게 잘린다. */
+    aspect: Float = CAMERA_ASPECT_RATIO,
 ): Bitmap? = withContext(Dispatchers.IO) {
     runCatching {
         val source = ImageDecoder.createSource(context.contentResolver, uri)
@@ -35,7 +37,7 @@ suspend fun loadReferenceBitmap(
                 decoder.setTargetSize((w * scale).roundToInt().coerceAtLeast(1), (h * scale).roundToInt().coerceAtLeast(1))
             }
         }
-        centerCrop(decoded, CAMERA_ASPECT_RATIO).also { if (it !== decoded) decoded.recycle() }
+        centerCrop(decoded, aspect).also { if (it !== decoded) decoded.recycle() }
     }.getOrNull()
 }
 

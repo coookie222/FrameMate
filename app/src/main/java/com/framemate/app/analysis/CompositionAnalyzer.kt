@@ -13,9 +13,9 @@ import androidx.camera.core.ImageProxy
  *
  * ## 좌표 기준 (중요)
  * 모든 좌표는 **실제 미리보기 영역을 0~1로 정규화한 값**으로 통일한다.
- * 따라 찍기는 세로 3:4, 학습은 가변 높이이며 setViewport로 실제 크기를 전달한다.
+ * 따라 찍기·학습 카메라 모두 미리보기가 남는 화면 전체를 쓴다(기본 세로 2:3). setViewport로 실제 크기를 전달한다.
  * - 왼쪽 위 = (0, 0), 오른쪽 아래 = (1, 1)
- * - 참고 사진은 [setReference]에 넘어올 때 이미 화면과 똑같이 3:4로 가운데 잘려 있음
+ * - 참고 사진은 [setReference]에 넘어올 때 이미 화면과 똑같이 2:3으로 가운데 잘려 있음
  * - 실시간 ML Kit 좌표에는 프레임 회전뿐 아니라 센서→화면 변환을 적용한다.
  *   FrameAnalyzer가 updateViewTransform을 전달하고 CameraScreen이 화면 크기를 전달한다.
  *   프레임 전체를 단순히 너비·높이로 나누면 PreviewView의 크롭과 어긋날 수 있다.
@@ -33,7 +33,7 @@ interface CompositionAnalyzer : AutoCloseable {
      * 참고 사진이 바뀔 때 호출된다 (메인/백그라운드 스레드 모두 가능).
      * [analyze]와 다른 스레드에서 동시에 불릴 수 있으니, 참고 사진 분석 결과는
      * 적절히 동기화하고 오래된 사진의 비동기 결과는 무시할 것.
-     * @param bitmap 3:4로 가운데 잘린 참고 사진. 참고 사진이 없으면 null (학습 모드 등).
+     * @param bitmap 2:3으로 가운데 잘린 참고 사진. 참고 사진이 없으면 null (학습 모드 등).
      */
     fun setReference(bitmap: Bitmap?)
 
