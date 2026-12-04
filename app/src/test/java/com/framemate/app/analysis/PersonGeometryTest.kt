@@ -93,6 +93,50 @@ class PersonGeometryTest {
         assertEquals(.4f,result.top,.0001f)
     }
 
+    @Test fun upperBodyShouldersGiveCenterLineAndWidth() {
+        // 어깨 x 90, 210 (/300) → 가운데 .5, 폭 .4, 어깨선 .4
+        val s = normalized(upperBodyLandmarks())!!.shoulders!!
+        assertEquals(.5f,s.centerX,.0001f)
+        assertEquals(.4f,s.y,.0001f)
+        assertEquals(.4f,s.width,.0001f)
+    }
+
+    @Test fun raisedHandKeepsShouldersWhenCrownComesFromFace() {
+        // 얼굴 점 3개로 정수리를 추정하면 손을 들어도 어깨 정보는 그대로
+        val result = normalized(upperBodyLandmarks() +
+            Landmark(PoseLandmark.LEFT_WRIST,100f,20f,.99f))!!
+        val s = result.shoulders!!
+        assertEquals(.5f,s.centerX,.0001f)
+        assertEquals(.4f,s.width,.0001f)
+    }
+
+    @Test fun shouldersAreOmittedWhenCrownFallsBackToHighestJoint() {
+        // 얼굴 점이 코 하나뿐이면 정수리가 가장 높은 관절(들어 올린 손목)이 되므로
+        // 머리~어깨 길이가 부풀지 않게 어깨 정보를 비운다
+        val body = landmarks() + Landmark(PoseLandmark.LEFT_WRIST,100f,10f,.99f)
+        val result = normalized(body)!!
+        assertEquals(result.top,result.headroom,.0001f)
+        assertNull(result.shoulders)
+    }
+
+    @Test fun smootherBlendsShouldersAndRestartsAfterAGap() {
+        val a = PersonFrame(.3f,.2f,.7f,.8f,shoulders = Shoulders(.5f,.4f,.4f))
+        val b = PersonFrame(.3f,.2f,.7f,.8f,shoulders = Shoulders(.6f,.4f,.2f))
+        val none = PersonFrame(.3f,.2f,.7f,.8f)
+        val smoother = FrameSmoother()
+        smoother.update(a)
+        // 값 → 값: 이전 .65 + 새 .35
+        val blended = smoother.update(b).shoulders!!
+        assertEquals(.535f,blended.centerX,.0001f)
+        assertEquals(.33f,blended.width,.0001f)
+        // 값 → null: 어깨를 못 찾은 프레임은 null
+        assertNull(smoother.update(none).shoulders)
+        // null → 값: 섞지 않고 새 값으로 다시 시작
+        val restarted = smoother.update(b).shoulders!!
+        assertEquals(.6f,restarted.centerX,.0001f)
+        assertEquals(.2f,restarted.width,.0001f)
+    }
+
     @Test fun raisedHandDoesNotReplaceHeadroomWithHandMargin() {
         val result = normalized(upperBodyLandmarks() +
             Landmark(PoseLandmark.LEFT_WRIST,100f,20f,.99f))!!
