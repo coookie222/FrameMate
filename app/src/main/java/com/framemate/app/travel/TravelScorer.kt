@@ -207,7 +207,8 @@ object TravelScorer {
         }
         // 지평선도 인물도 없으면(도시 골목 등) 수평 하나로는 구도를 판단할 수 없다.
         // 점수를 주면 수평만 맞춰도 100점이 되어 자동 촬영이 아무 곳이나 찍으므로 점수를 매기지 않는다.
-        val measurable = horizonY != null || person != null
+        // 단, 실루엣 모드에서 인물이 아직 없으면(personMissing) 낮은 점수로 "서 주세요"를 안내한다.
+        val measurable = horizonY != null || person != null || personMissing
         val score = if (measurable && weightSum > 0f) ((1f - loss / weightSum) * 100f).roundToInt().coerceIn(0, 100) else null
 
         return SceneCheck(
