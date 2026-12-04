@@ -62,7 +62,8 @@ internal class LearningAnalysisSession(
     private fun accept(result: CompositionResult, completedAt: Long) {
         // No RectF fallback: it cannot distinguish raised hands from estimated headroom.
         val subject = result.subject?.takeIf { result.personDetected }?.let {
-            SubjectBox(it.left, it.top, it.right, it.bottom, it.headroom)
+            SubjectBox(it.left, it.top, it.right, it.bottom, it.headroom,
+                eyeY = it.body.eyeY, hipY = it.body.hipY, kneeY = it.body.kneeY, feetY = it.body.feetY)
         }
         val now = clock()
         val topInset = if (viewport.second > 0) topInsetPx.toFloat() / viewport.second else 0f

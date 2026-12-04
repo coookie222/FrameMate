@@ -143,6 +143,40 @@ private fun principleOf(kind: CheckKind): Principle = when (kind) {
             "반대로 시선 앞이 막혀 있으면 사진이 답답하게 느껴져요.",
         criterion = "넓은 쪽 여백이 1.5배 이상",
     )
+    // 전신 사진 (#38). 그림은 기존 일러스트를 재사용한다 (전신 전용 그림이 생기면 교체).
+    CheckKind.FEET -> Principle(
+        goal = LearningGoal.PORTRAIT,
+        title = "전신 사진은 발을\n화면 아래 끝에",
+        panels = listOf(
+            Panel(R.drawable.ill_headroom_wide, "발 아래가 빔", "인물이 떠 보여요", top = 62.dp, faded = true),
+            Panel(R.drawable.ill_headroom_good, "아래 끝에 닿음", "다리가 길어 보여요", good = true, top = 16.dp),
+        ),
+        body = "전신 사진에서는 발을 화면 아래 끝에 맞추는 게 머리 위 여백보다 중요해요. " +
+            "발 아래가 비면 인물이 떠 보이고 다리가 짧아 보여요. 발이 잘리지 않게 조금만 남겨 주세요.",
+        criterion = "발끝이 화면 높이의 96–99.5%",
+    )
+    CheckKind.EYE_LINE -> Principle(
+        goal = LearningGoal.PORTRAIT,
+        title = "눈은 위쪽\n가로선 근처에",
+        panels = listOf(
+            Panel(R.drawable.ill_headroom_tight, "가로선보다 위", "화면이 꽉 차 보여요", top = (-10).dp, faded = true, grid = true),
+            Panel(R.drawable.ill_headroom_good, "가로선 근처", "시선이 얼굴에 머물러요", good = true, top = 16.dp, grid = true),
+        ),
+        body = "격자의 위쪽 가로선은 사람이 사진을 볼 때 먼저 눈이 가는 자리예요. " +
+            "전신 사진에서 눈이 이 선이나 조금 아래에 오면, 머리 위가 넉넉하면서도 시선이 얼굴로 모여요.",
+        criterion = "화면 높이의 35–52%",
+    )
+    CheckKind.HIP_LINE -> Principle(
+        goal = LearningGoal.PORTRAIT,
+        title = "허리는 아래쪽\n가로선 근처에",
+        panels = listOf(
+            Panel(R.drawable.ill_headroom_tight, "위에서 내려다봄", "다리가 짧아 보여요", top = (-10).dp, faded = true, grid = true),
+            Panel(R.drawable.ill_headroom_good, "허리 높이에서", "비율이 좋아 보여요", good = true, top = 16.dp, grid = true),
+        ),
+        body = "휴대폰을 눈높이에서 아래로 숙여 찍으면 상체가 크고 다리가 짧아 보여요. " +
+            "허리 높이에서 휴대폰을 세워 찍으면 허리가 아래쪽 가로선 근처에 오고 다리가 길어 보여요.",
+        criterion = "화면 높이의 60–70%",
+    )
 }
 
 /** L08 원리 상세 */

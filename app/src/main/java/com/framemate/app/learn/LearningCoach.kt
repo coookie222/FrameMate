@@ -47,15 +47,28 @@ enum class CheckKind(val chip: String, val reportLabel: String) {
     THIRDS_LINE("삼분할선 거리", "삼분할선 거리"),
     /** 확장 기능(시선 방향 여유)용으로 남겨 둔다. 현재 학습 목표의 체크 항목에서는 쓰지 않는다. */
     LEAD_ROOM("시선 방향 여유", "시선 방향 여유"),
+    // 인물 중심에서 발이 보이는 전신 사진일 때만 쓰는 항목 (#38)
+    FEET("발 위치", "발 위치"),
+    EYE_LINE("눈 높이", "눈 높이"),
+    HIP_LINE("허리 높이", "허리 높이"),
 }
 
-/** 인물 외곽과 머리 위 여백. 손을 올리면 top과 headroom은 다를 수 있다. */
+/**
+ * 인물 외곽과 머리 위 여백. 손을 올리면 top과 headroom은 다를 수 있다.
+ * 눈·골반·무릎·발 높이는 보일 때만 있다. 발이나 무릎이 보이면 전신 사진으로 본다 (#38).
+ */
 data class SubjectBox(
     val left: Float, val top: Float, val right: Float, val bottom: Float,
     val headroom: Float = top,
+    val eyeY: Float? = null,
+    val hipY: Float? = null,
+    val kneeY: Float? = null,
+    val feetY: Float? = null,
 ) {
     val centerX get() = (left + right) / 2
     val height get() = bottom - top
+    /** 발이 보이거나, 무릎은 보이는데 발이 잘린 경우 */
+    val isFullBody get() = feetY != null || kneeY != null
 }
 
 /** 한 항목의 판단 결과. */
@@ -108,6 +121,16 @@ object Thresholds {
     const val THIRDS_TOLERANCE = 0.04f
     /** 확장 기능(시선 방향 여유)용. 현재 삼분할 평가에서는 쓰지 않는다. */
     const val LEAD_ROOM_MIN = 1.5f
+
+    // 전신 사진 (#38): 잘 찍힌 전신 사진 3장과 위에서 내려다본 나쁜 예 1장을 격자 가로선 기준으로 잰 값.
+    // 좋은 예는 발 97~99%, 눈 38~51%, 허리 62~68%. 나쁜 예는 발 95%, 눈 27%, 허리 45%.
+    // 머리 위 여백·크기 대신 이 세 위치로 판단한다. 미리보기(=저장되는 사진) 높이 기준.
+    /** 발끝: 화면 아래 끝에 닿되 잘리지 않게 */
+    val FULL_FEET = 0.96f..0.995f
+    /** 눈: 위쪽 가로선(1/3) ~ 가운데 */
+    val FULL_EYE = 0.35f..0.52f
+    /** 허리(골반): 아래쪽 가로선(2/3) 근처. 더 아래면 위에서 내려다본 사진처럼 다리가 짧아 보인다 */
+    val FULL_HIP = 0.60f..0.70f
 }
 
 object LearningCoach {
@@ -123,7 +146,13 @@ object LearningCoach {
         val s = subject.clamped()
         if (s.right <= s.left || s.height <= 0f || s.headroom > s.bottom) return Coaching.Searching
         return when (goal) {
-            LearningGoal.PORTRAIT -> build(
+            LearningGoal.PORTRAIT -> if (s.isFullBody) build(
+                // 전신: 발을 먼저 맞추고(카메라 각도), 그다음 눈·허리(걸음 수·카메라 높이)
+                checks = listOfNotNull(feet(s, 0.35f), position(s, 0.25f), eyeLine(s, 0.25f), hipLine(s, 0.15f)),
+                successTitle = "전신이 잘 담겼어요",
+                successBody = "발이 화면 아래에 닿아 다리가 길어 보여요. 이대로 셔터를 눌러 보세요.",
+                priority = CheckKind.FEET,
+            ) else build(
                 checks = listOf(size(s, 0.35f), position(s, 0.30f), headroom(s, 0.35f, topInset)),
                 successTitle = "딱 맞았어요",
                 successBody = "이대로 셔터를 눌러 보세요.",
@@ -150,15 +179,65 @@ object LearningCoach {
     fun nearestThirdsLine(subject: SubjectBox): Float =
         if (subject.centerX < 0.5f) 1f / 3 else 2f / 3
 
-    private fun build(checks: List<CheckResult>, successTitle: String, successBody: String): Coaching.Evaluated {
+    /** @param priority 이 항목이 틀렸으면 점수와 상관없이 먼저 고치게 한다 (전신의 발 위치) */
+    private fun build(
+        checks: List<CheckResult>,
+        successTitle: String,
+        successBody: String,
+        priority: CheckKind? = null,
+    ): Coaching.Evaluated {
         val rawScore = (100 * (1 - checks.sumOf { it.penalty.toDouble() })).roundToInt().coerceIn(0, 100)
         // A passing score must agree with the checklist and highlighted shutter.
         val score = if (checks.all { it.ok }) rawScore else rawScore.coerceAtMost(84)
-        val primary = checks.filter { !it.ok }.maxByOrNull { it.penalty }
+        val primary = checks.firstOrNull { it.kind == priority && !it.ok }
+            ?: checks.filter { !it.ok }.maxByOrNull { it.penalty }
         return Coaching.Evaluated(score, checks, primary, successTitle, successBody)
     }
 
     // ── 항목별 규칙 ──
+
+    /** 전신: 발끝 위치. 무릎은 보이는데 발이 안 보이면 잘린 것으로 본다. */
+    private fun feet(s: SubjectBox, weight: Float): CheckResult {
+        val range = Thresholds.FULL_FEET
+        val v = s.feetY ?: return CheckResult(
+            kind = CheckKind.FEET, ok = false, value = 1f, display = "잘림", target = rangePct(range),
+            barValue = 1f, barRange = range, penalty = weight,
+            headline = "발이 잘렸어요", advice = "카메라를 살짝 내려서\n발까지 화면에 담아 보세요.",
+        )
+        val (headline, advice) = when {
+            v < range.start -> "발이 화면 아래에서 떠 있어요" to "카메라를 살짝 들어서\n발을 화면 아래 끝에 맞춰 보세요."
+            v > range.endInclusive -> "발이 잘릴 것 같아요" to "카메라를 살짝 내려서\n발 아래에 조금 여유를 주세요."
+            else -> "발 위치가 좋아요" to ""
+        }
+        return check(CheckKind.FEET, v, range, weight, saturate = 0.06f, headline, advice,
+            display = pct(v), target = rangePct(range), barScale = 1f)
+    }
+
+    /** 전신: 눈 높이. 위쪽 가로선보다 위면 인물이 화면을 꽉 채운 것 */
+    private fun eyeLine(s: SubjectBox, weight: Float): CheckResult? {
+        val v = s.eyeY ?: return null
+        val range = Thresholds.FULL_EYE
+        val (headline, advice) = when {
+            v < range.start -> "인물이 화면을 꽉 채웠어요" to "한두 걸음 뒤로 물러나 보세요."
+            v > range.endInclusive -> "인물이 작게 보여요" to "한 걸음 다가가 보세요."
+            else -> "눈 높이가 좋아요" to ""
+        }
+        return check(CheckKind.EYE_LINE, v, range, weight, saturate = 0.15f, headline, advice,
+            display = pct(v), target = rangePct(range), barScale = 1f)
+    }
+
+    /** 전신: 허리(골반) 높이. 아래쪽 가로선보다 많이 아래면 위에서 내려다본 사진처럼 다리가 짧아 보인다 */
+    private fun hipLine(s: SubjectBox, weight: Float): CheckResult? {
+        val v = s.hipY ?: return null
+        val range = Thresholds.FULL_HIP
+        val (headline, advice) = when {
+            v > range.endInclusive -> "다리가 짧아 보여요" to "휴대폰을 허리 높이로 낮춰서\n세우고 찍어 보세요."
+            v < range.start -> "카메라가 너무 낮아요" to "휴대폰을 조금 올려서\n허리 높이에서 찍어 보세요."
+            else -> "허리 높이가 좋아요" to ""
+        }
+        return check(CheckKind.HIP_LINE, v, range, weight, saturate = 0.1f, headline, advice,
+            display = pct(v), target = rangePct(range), barScale = 1f)
+    }
 
     private fun size(s: SubjectBox, weight: Float): CheckResult {
         val v = s.height
@@ -281,6 +360,10 @@ object LearningCoach {
     private fun SubjectBox.clamped() = SubjectBox(
         left.coerceIn(0f, 1f), top.coerceIn(0f, 1f), right.coerceIn(0f, 1f), bottom.coerceIn(0f, 1f),
         headroom.coerceIn(0f, 1f),
+        eyeY = eyeY?.takeIf { it.isFinite() }?.coerceIn(0f, 1f),
+        hipY = hipY?.takeIf { it.isFinite() }?.coerceIn(0f, 1f),
+        kneeY = kneeY?.takeIf { it.isFinite() }?.coerceIn(0f, 1f),
+        feetY = feetY?.takeIf { it.isFinite() }?.coerceIn(0f, 1f),
     )
 
     private fun pct(v: Float) = "${(v * 100).roundToInt()}%"

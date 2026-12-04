@@ -26,6 +26,61 @@ class LearningCoachTest {
         assertEquals(0f, LearningCoach.visibleHeadroom(0.05f, 0.09f), 0.0001f)
     }
 
+    // ── 전신 사진 (#38) ──
+
+    /** 좋은 예 1번(전봇대 옆)과 비슷한 전신: 눈 38%, 허리 62%, 발끝 99% */
+    private fun fullBody(eye: Float? = 0.38f, hip: Float? = 0.62f, knee: Float? = 0.80f, feet: Float? = 0.985f) =
+        SubjectBox(0.40f, 0.35f, 0.60f, feet ?: 0.95f, eyeY = eye, hipY = hip, kneeY = knee, feetY = feet)
+
+    @Test
+    fun `전신 - 발·눈·허리가 맞으면 성공하고 머리 위 여백과 크기는 보지 않는다`() {
+        val result = evaluated(LearningGoal.PORTRAIT, fullBody())
+        assertTrue(result.success)
+        assertTrue(result.score >= 85)
+        assertEquals(listOf(CheckKind.FEET, CheckKind.POSITION, CheckKind.EYE_LINE, CheckKind.HIP_LINE), result.checks.map { it.kind })
+        assertEquals("전신이 잘 담겼어요", result.successTitle)
+    }
+
+    @Test
+    fun `전신 - 발이 아래 끝에서 떠 있으면 다른 항목보다 먼저 발을 맞추게 한다`() {
+        // 나쁜 예 4번과 비슷: 발 95%, 눈 27%(눈이 더 크게 벗어남)
+        val result = evaluated(LearningGoal.PORTRAIT, fullBody(eye = 0.27f, hip = 0.45f, feet = 0.95f))
+        assertEquals(CheckKind.FEET, result.primary?.kind)
+        assertEquals("발이 화면 아래에서 떠 있어요", result.primary?.headline)
+        assertTrue(result.score < 85)
+    }
+
+    @Test
+    fun `전신 - 무릎은 보이는데 발이 안 보이면 발이 잘렸다고 안내`() {
+        val result = evaluated(LearningGoal.PORTRAIT, fullBody(feet = null))
+        val feet = result.checks.first { it.kind == CheckKind.FEET }
+        assertFalse(feet.ok)
+        assertEquals("잘림", feet.display)
+        assertEquals(CheckKind.FEET, result.primary?.kind)
+        assertEquals("발이 잘렸어요", result.primary?.headline)
+    }
+
+    @Test
+    fun `전신 - 발이 맞은 뒤 눈이 위쪽 가로선보다 위면 뒤로 물러나게 한다`() {
+        val result = evaluated(LearningGoal.PORTRAIT, fullBody(eye = 0.27f))
+        assertEquals(CheckKind.EYE_LINE, result.primary?.kind)
+        assertEquals("한두 걸음 뒤로 물러나 보세요.", result.primary?.advice)
+    }
+
+    @Test
+    fun `전신 - 허리가 아래쪽 가로선보다 많이 아래면 휴대폰을 낮추라고 안내`() {
+        val result = evaluated(LearningGoal.PORTRAIT, fullBody(hip = 0.78f))
+        val hip = result.checks.first { it.kind == CheckKind.HIP_LINE }
+        assertFalse(hip.ok)
+        assertEquals("다리가 짧아 보여요", hip.headline)
+    }
+
+    @Test
+    fun `발과 무릎이 안 보이면 지금처럼 반신 기준`() {
+        val result = evaluated(LearningGoal.PORTRAIT, SubjectBox(0.35f, 0.12f, 0.65f, 0.64f, eyeY = 0.2f, hipY = 0.6f))
+        assertEquals(listOf(CheckKind.SIZE, CheckKind.POSITION, CheckKind.HEADROOM), result.checks.map { it.kind })
+    }
+
     @Test
     fun `인물이 없으면 탐색 상태`() {
         assertSame(Coaching.Searching, LearningCoach.evaluate(LearningGoal.PORTRAIT, null))

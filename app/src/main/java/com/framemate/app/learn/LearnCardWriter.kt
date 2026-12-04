@@ -81,6 +81,30 @@ object LearnCardWriter {
                 }
             }
             CheckKind.LEAD_ROOM -> Card(title = c.headline, detail = c.advice.replace("\n", " "))
+            // 전신 (#38): 발은 카메라 각도, 눈은 걸음 수, 허리는 카메라 높이로 안내
+            CheckKind.FEET -> {
+                val cut = c.display == "잘림"
+                val tiltDown = cut || v > Thresholds.FULL_FEET.endInclusive
+                Card(
+                    title = if (tiltDown) "카메라를 살짝 내려 발까지 담아 보세요"
+                            else "카메라를 살짝 들어 발을 화면 아래 끝에 맞춰 보세요",
+                    detail = if (cut) "발이 화면 밖으로 잘렸어요" else "발 위치 ${pct(v)} → 목표 ${c.target}",
+                    direction = if (tiltDown) Direction.DOWN else Direction.UP,
+                )
+            }
+            CheckKind.EYE_LINE -> {
+                val tooBig = v < Thresholds.FULL_EYE.start
+                Card(
+                    title = if (tooBig) "한두 걸음 뒤로 물러나 보세요" else "한 걸음 다가가 보세요",
+                    detail = "눈 높이 ${pct(v)} → 목표 ${c.target}",
+                    direction = if (tooBig) Direction.FARTHER else Direction.CLOSER,
+                )
+            }
+            CheckKind.HIP_LINE -> Card(
+                title = if (v > Thresholds.FULL_HIP.endInclusive) "휴대폰을 허리 높이로 낮춰 찍어 보세요"
+                        else "휴대폰을 조금 올려 허리 높이에서 찍어 보세요",
+                detail = "허리 높이 ${pct(v)} → 목표 ${c.target}",
+            )
         }
     }
 
