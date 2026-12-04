@@ -100,6 +100,10 @@ object LearnCardWriter {
                     direction = if (tooBig) Direction.FARTHER else Direction.CLOSER,
                 )
             }
+            CheckKind.TILT -> Card(
+                title = "휴대폰을 세우고 허리 높이에서 찍어 보세요",
+                detail = "아래로 ${v.roundToInt()}° 숙였어요",
+            )
             CheckKind.HIP_LINE -> Card(
                 title = if (v > Thresholds.FULL_HIP.endInclusive) "휴대폰을 허리 높이로 낮춰 찍어 보세요"
                         else "휴대폰을 조금 올려 허리 높이에서 찍어 보세요",

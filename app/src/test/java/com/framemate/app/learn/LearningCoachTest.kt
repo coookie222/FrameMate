@@ -76,6 +76,21 @@ class LearningCoachTest {
     }
 
     @Test
+    fun `전신 - 휴대폰을 아래로 많이 숙이면 세워서 찍으라고 안내`() {
+        val tilted = LearningCoach.evaluate(LearningGoal.PORTRAIT, fullBody(), pitchDegrees = 25f) as Coaching.Evaluated
+        val tilt = tilted.checks.first { it.kind == CheckKind.TILT }
+        assertFalse(tilt.ok)
+        assertEquals("25°", tilt.display)
+        assertEquals(CheckKind.TILT, tilted.primary?.kind)
+        // 15° 이하이거나 위로 젖힌 것은 통과
+        val level = LearningCoach.evaluate(LearningGoal.PORTRAIT, fullBody(), pitchDegrees = -10f) as Coaching.Evaluated
+        assertTrue(level.success)
+        // 반신에서는 기울기를 보지 않음
+        val half = LearningCoach.evaluate(LearningGoal.PORTRAIT, SubjectBox(0.35f, 0.12f, 0.65f, 0.64f), pitchDegrees = 30f) as Coaching.Evaluated
+        assertTrue(half.checks.none { it.kind == CheckKind.TILT })
+    }
+
+    @Test
     fun `발과 무릎이 안 보이면 지금처럼 반신 기준`() {
         val result = evaluated(LearningGoal.PORTRAIT, SubjectBox(0.35f, 0.12f, 0.65f, 0.64f, eyeY = 0.2f, hipY = 0.6f))
         assertEquals(listOf(CheckKind.SIZE, CheckKind.POSITION, CheckKind.HEADROOM), result.checks.map { it.kind })

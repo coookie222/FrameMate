@@ -166,6 +166,17 @@ private fun principleOf(kind: CheckKind): Principle = when (kind) {
             "전신 사진에서 눈이 이 선이나 조금 아래에 오면, 머리 위가 넉넉하면서도 시선이 얼굴로 모여요.",
         criterion = "화면 높이의 35–52%",
     )
+    CheckKind.TILT -> Principle(
+        goal = LearningGoal.PORTRAIT,
+        title = "휴대폰은 세워서\n허리 높이에서",
+        panels = listOf(
+            Panel(R.drawable.ill_headroom_tight, "아래로 숙임", "머리가 크고 다리가 짧아요", top = (-10).dp, faded = true),
+            Panel(R.drawable.ill_headroom_good, "세워서 찍음", "몸 비율이 자연스러워요", good = true, top = 16.dp),
+        ),
+        body = "휴대폰을 눈높이에서 아래로 숙이면 카메라에 가까운 머리와 상체는 커지고, 먼 다리는 작아져요. " +
+            "전신 사진은 허리 높이에서 휴대폰을 세워 찍으면 몸 비율이 그대로 담겨요.",
+        criterion = "아래로 15° 이하",
+    )
     CheckKind.HIP_LINE -> Principle(
         goal = LearningGoal.PORTRAIT,
         title = "허리는 아래쪽\n가로선 근처에",

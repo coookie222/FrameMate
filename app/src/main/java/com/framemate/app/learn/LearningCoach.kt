@@ -51,6 +51,7 @@ enum class CheckKind(val chip: String, val reportLabel: String) {
     FEET("발 위치", "발 위치"),
     EYE_LINE("눈 높이", "눈 높이"),
     HIP_LINE("허리 높이", "허리 높이"),
+    TILT("휴대폰 기울기", "휴대폰 기울기"),
 }
 
 /**
@@ -131,6 +132,8 @@ object Thresholds {
     val FULL_EYE = 0.35f..0.52f
     /** 허리(골반): 아래쪽 가로선(2/3) 근처. 더 아래면 위에서 내려다본 사진처럼 다리가 짧아 보인다 */
     val FULL_HIP = 0.60f..0.70f
+    /** 휴대폰을 아래로 이만큼(도) 넘게 숙이면 위에서 내려다본 사진이 된다. 실기기로 조정 */
+    const val TILT_MAX_DEG = 15f
 }
 
 object LearningCoach {
@@ -139,7 +142,7 @@ object LearningCoach {
      * @param topInset 미리보기 위쪽에서 상단 바에 가려지는 높이 (0~1, 미리보기 높이 대비).
      *   머리 위 여백은 이 아래, 실제로 보이는 영역 기준으로 잰다.
      */
-    fun evaluate(goal: LearningGoal, subject: SubjectBox?, topInset: Float = 0f): Coaching {
+    fun evaluate(goal: LearningGoal, subject: SubjectBox?, topInset: Float = 0f, pitchDegrees: Float? = null): Coaching {
         if (subject == null || listOf(subject.left, subject.top, subject.right, subject.bottom, subject.headroom)
                 .any { !it.isFinite() } || subject.right <= subject.left || subject.height <= 0f)
             return Coaching.Searching
@@ -148,7 +151,8 @@ object LearningCoach {
         return when (goal) {
             LearningGoal.PORTRAIT -> if (s.isFullBody) build(
                 // 전신: 발을 먼저 맞추고(카메라 각도), 그다음 눈·허리(걸음 수·카메라 높이)
-                checks = listOfNotNull(feet(s, 0.35f), position(s, 0.25f), eyeLine(s, 0.25f), hipLine(s, 0.15f)),
+                checks = listOfNotNull(feet(s, 0.35f), position(s, 0.25f), eyeLine(s, 0.25f), hipLine(s, 0.15f),
+                    tilt(pitchDegrees, 0.15f)),
                 successTitle = "전신이 잘 담겼어요",
                 successBody = "발이 화면 아래에 닿아 다리가 길어 보여요. 이대로 셔터를 눌러 보세요.",
                 priority = CheckKind.FEET,
@@ -224,6 +228,16 @@ object LearningCoach {
         }
         return check(CheckKind.EYE_LINE, v, range, weight, saturate = 0.15f, headline, advice,
             display = pct(v), target = rangePct(range), barScale = 1f)
+    }
+
+    /** 전신: 휴대폰을 아래로 숙인 각도. 센서가 없으면 항목을 빼고, 위로 젖힌 것(-)은 문제 삼지 않는다 */
+    private fun tilt(pitch: Float?, weight: Float): CheckResult? {
+        val v = pitch?.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: return null
+        val max = Thresholds.TILT_MAX_DEG
+        val (headline, advice) = if (v > max) "위에서 내려다보고 찍고 있어요" to "휴대폰을 세우고\n허리 높이에서 찍어 보세요."
+            else "휴대폰 각도가 좋아요" to ""
+        return check(CheckKind.TILT, v, 0f..max, weight, saturate = 20f, headline, advice,
+            display = "${v.roundToInt()}°", target = "${max.roundToInt()}° 이하", barScale = 45f, ideal = 0f)
     }
 
     /** 전신: 허리(골반) 높이. 아래쪽 가로선보다 많이 아래면 위에서 내려다본 사진처럼 다리가 짧아 보인다 */
