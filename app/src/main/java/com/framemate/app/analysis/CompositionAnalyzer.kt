@@ -65,6 +65,8 @@ data class CompositionResult(
     /** 분석에 사용한 정규화된 인물 중심·크기·여백. */
     val subject: PersonFrame? = null,
     val target: PersonFrame? = null,
+    /** 여행지 모드의 배경 중심 판단. 일반 모드에서는 null (카메라 쪽 TravelSceneAnalyzer가 채움) */
+    val scene: SceneCheck? = null,
 ) {
     companion object {
         val NONE = CompositionResult(personDetected = false)

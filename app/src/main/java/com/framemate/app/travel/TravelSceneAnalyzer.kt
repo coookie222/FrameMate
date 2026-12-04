@@ -1,0 +1,242 @@
+package com.framemate.app.travel
+
+import android.graphics.Bitmap
+import android.graphics.Matrix
+import androidx.camera.core.ImageProxy
+import com.framemate.app.analysis.CompositionAnalyzer
+import com.framemate.app.analysis.CompositionResult
+import com.framemate.app.analysis.ShootingGoal
+import kotlin.math.exp
+import kotlin.math.ln
+
+/**
+ * 여행지 모드 분석기. 인물 분석기([inner], 분석 모듈 그대로)를 감싸서
+ * 참고 사진과 **배경 윤곽선**을 비교하고, 수평·인물 어울림을 더해 여행지 점수를 만든다.
+ *
+ * - 인물 분석 결과는 그대로 받고, [CompositionResult.score]만 여행지 점수로 바꾸고
+ *   [CompositionResult.scene]에 판단 내용을 담는다. (점수 배지·자동 촬영·결과 화면이 그대로 동작)
+ * - 참고 사진이 있으면 배경 윤곽선 비교, 없으면 수평·지평선·인물 자리로 배경과의 조화를 본다.
+ * - 목표가 "참고 비교"(기본)가 아니면(인물 중심, 삼분할 등을 직접 고른 경우) 인물 분석 결과를 그대로 돌려준다.
+ * - 프레임 밝기는 [inner]가 이미지를 닫기 전에 먼저 읽는다.
+ */
+class TravelSceneAnalyzer(private val inner: CompositionAnalyzer) : CompositionAnalyzer {
+
+    private val lock = Any()
+    private var goal = ShootingGoal.REFERENCE
+    private var sensorToView: Matrix? = null
+    private var viewWidth = 0
+    private var viewHeight = 0
+
+    @Volatile private var reference: EdgeMap? = null
+    @Volatile private var referenceVersion = 0L
+    @Volatile private var rollDegrees: Float? = null
+
+    // 분석 스레드에서만 쓰는 흔들림 줄이기 상태
+    private var smoothVersion = -1L
+    private var smoothed: Alignment? = null
+    private var misses = 0
+
+    /** 휴대폰 기울기(도). 화면 쪽 센서에서 계속 넣어 준다. */
+    fun setDeviceRoll(degrees: Float?) {
+        rollDegrees = degrees
+    }
+
+    override fun setGoal(goal: ShootingGoal) {
+        synchronized(lock) { this.goal = goal }
+        inner.setGoal(goal)
+    }
+
+    override fun setViewport(width: Int, height: Int) {
+        synchronized(lock) { viewWidth = width; viewHeight = height }
+        inner.setViewport(width, height)
+    }
+
+    override fun updateViewTransform(sensorToView: Matrix?) {
+        synchronized(lock) { this.sensorToView = sensorToView?.let(::Matrix) }
+        inner.updateViewTransform(sensorToView)
+    }
+
+    override fun isCurrent(result: CompositionResult): Boolean = inner.isCurrent(result)
+
+    override fun setReference(bitmap: Bitmap?) {
+        reference = bitmap?.let { runCatching { SceneMatcher.edges(SceneImages.grayFromBitmap(it)) }.getOrNull() }
+        referenceVersion++
+        inner.setReference(bitmap)
+    }
+
+    override fun analyze(image: ImageProxy, onResult: (CompositionResult) -> Unit) {
+        val ref = reference
+        val version = referenceVersion
+        val (useScene, viewToBuffer, vw, vh) = synchronized(lock) {
+            val matrix = sensorToView?.let { toView ->
+                val viewToSensor = Matrix()
+                if (!toView.invert(viewToSensor)) null
+                else Matrix().apply { setConcat(image.imageInfo.sensorToBufferTransformMatrix, viewToSensor) }
+            }
+            Prepared(goal == ShootingGoal.REFERENCE, matrix, viewWidth, viewHeight)
+        }
+
+        var gray: FloatArray? = null
+        var alignment: Alignment? = null
+        var horizon: Float? = null
+        if (useScene) {
+            gray = if (viewToBuffer != null && vw > 0 && vh > 0) {
+                runCatching { SceneImages.grayFromFrame(image, viewToBuffer, vw, vh) }.getOrNull()
+            } else null
+            if (ref != null) {
+                alignment = gray?.let { smooth(version, SceneMatcher.align(ref, SceneMatcher.edges(it))) }
+            } else {
+                horizon = gray?.let { smoothHorizon(HorizonFinder.find(it)) }
+            }
+        }
+        val prepared = gray != null
+        val roll = rollDegrees
+
+        inner.analyze(image) { result ->
+            onResult(
+                when {
+                    !useScene -> result
+                    ref != null -> withScene(result, ref, prepared, alignment, roll)
+                    else -> withFreeScene(result, horizon, roll)
+                }
+            )
+        }
+    }
+
+    /** 참고 사진 없음: 수평·지평선·인물 자리로 판단 */
+    private fun withFreeScene(result: CompositionResult, horizon: Float?, roll: Float?): CompositionResult {
+        val person = result.subject?.takeIf { result.personDetected }
+        val scene = TravelScorer.evaluateFree(roll, horizon, person)
+        return result.copy(score = scene.score, scene = scene)
+    }
+
+    // 지평선 위치 흔들림 줄이기 (분석 스레드 전용)
+    private var smoothedHorizon: Float? = null
+    private var horizonMisses = 0
+
+    private fun smoothHorizon(next: Float?): Float? {
+        if (next == null) {
+            horizonMisses++
+            if (horizonMisses >= 3) smoothedHorizon = null
+            return smoothedHorizon
+        }
+        horizonMisses = 0
+        val previous = smoothedHorizon
+        // 갑자기 크게 바뀌면(다른 선을 잡음) 새 값으로 바로 바꿈
+        val merged = if (previous == null || kotlin.math.abs(previous - next) > 0.15f) next else blend(previous, next)
+        smoothedHorizon = merged
+        return merged
+    }
+
+    private fun withScene(
+        result: CompositionResult,
+        ref: EdgeMap,
+        prepared: Boolean,
+        alignment: Alignment?,
+        roll: Float?,
+    ): CompositionResult {
+        val person = result.subject?.takeIf { result.personDetected }
+        val referencePerson = result.target?.takeIf { person != null }
+        val occlusion = if (alignment != null && person != null) {
+            SceneOcclusion.check(ref, alignment, person, referencePerson)
+        } else null
+        val scene = TravelScorer.evaluate(
+            prepared = prepared,
+            alignment = alignment,
+            rollDegrees = roll,
+            person = person,
+            referencePerson = referencePerson,
+            personBlocks = occlusion?.blocks == true,
+            moveSubjectLeft = occlusion?.moveLeft == true,
+        )
+        return result.copy(score = scene.score, scene = scene)
+    }
+
+    /** 프레임마다 조금씩 흔들리는 결과를 부드럽게. 두 번 연속 못 찾으면 "못 찾음"으로 본다. */
+    private fun smooth(version: Long, next: Alignment?): Alignment? {
+        if (version != smoothVersion) {
+            smoothVersion = version
+            smoothed = null
+            misses = 0
+        }
+        val previous = smoothed
+        if (next == null) {
+            misses++
+            if (misses >= 2) smoothed = null
+            return smoothed
+        }
+        misses = 0
+        val merged = if (previous == null) next else Alignment(
+            dx = blend(previous.dx, next.dx),
+            dy = blend(previous.dy, next.dy),
+            scale = exp(blend(ln(previous.scale), ln(next.scale))),
+            similarity = next.similarity,
+        )
+        smoothed = merged
+        return merged
+    }
+
+    private fun blend(old: Float, new: Float) = old * 0.5f + new * 0.5f
+
+    override fun close() = inner.close()
+
+    private data class Prepared(val useScene: Boolean, val viewToBuffer: Matrix?, val width: Int, val height: Int)
+}
+
+/** 참고 사진·카메라 프레임 → [SceneMatcher.W]×[SceneMatcher.H] 밝기 격자 (칸마다 3×3 점 평균) */
+internal object SceneImages {
+    private const val SUB = 3
+
+    fun grayFromBitmap(bitmap: Bitmap): FloatArray {
+        val sw = SceneMatcher.W * SUB
+        val sh = SceneMatcher.H * SUB
+        val small = Bitmap.createScaledBitmap(bitmap, sw, sh, true)
+        val px = IntArray(sw * sh)
+        small.getPixels(px, 0, sw, 0, 0, sw, sh)
+        // 호출한 쪽의 사진은 건드리지 않고, 새로 만든 작은 사진만 정리
+        if (small !== bitmap) small.recycle()
+        val out = FloatArray(SceneMatcher.W * SceneMatcher.H)
+        for (y in 0 until sh) {
+            for (x in 0 until sw) {
+                val c = px[y * sw + x]
+                val lum = ((c shr 16 and 0xFF) * 299 + (c shr 8 and 0xFF) * 587 + (c and 0xFF) * 114) / 1000f
+                out[(y / SUB) * SceneMatcher.W + x / SUB] += lum / (SUB * SUB)
+            }
+        }
+        return out
+    }
+
+    /** YUV 프레임의 밝기(Y)만 읽는다. [viewToBuffer]: 미리보기 화면 픽셀 → 프레임 픽셀 */
+    fun grayFromFrame(image: ImageProxy, viewToBuffer: Matrix, viewWidth: Int, viewHeight: Int): FloatArray? {
+        val plane = image.planes.firstOrNull() ?: return null
+        val buffer = plane.buffer
+        val rowStride = plane.rowStride
+        val pixelStride = plane.pixelStride
+        val sw = SceneMatcher.W * SUB
+        val sh = SceneMatcher.H * SUB
+        val points = FloatArray(sw * sh * 2)
+        for (y in 0 until sh) {
+            for (x in 0 until sw) {
+                val i = (y * sw + x) * 2
+                points[i] = (x + 0.5f) / sw * viewWidth
+                points[i + 1] = (y + 0.5f) / sh * viewHeight
+            }
+        }
+        viewToBuffer.mapPoints(points)
+        val maxX = image.width - 1
+        val maxY = image.height - 1
+        val limit = buffer.limit()
+        val out = FloatArray(SceneMatcher.W * SceneMatcher.H)
+        for (y in 0 until sh) {
+            for (x in 0 until sw) {
+                val i = (y * sw + x) * 2
+                val bx = points[i].toInt().coerceIn(0, maxX)
+                val by = points[i + 1].toInt().coerceIn(0, maxY)
+                val index = (by * rowStride + bx * pixelStride).coerceAtMost(limit - 1)
+                val lum = (buffer.get(index).toInt() and 0xFF).toFloat()
+                out[(y / SUB) * SceneMatcher.W + x / SUB] += lum / (SUB * SUB)
+            }
+        }
+        return out
+    }
+}

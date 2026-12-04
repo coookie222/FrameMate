@@ -3,6 +3,7 @@ package com.framemate.app.camera
 import com.framemate.app.analysis.CompositionResult
 import com.framemate.app.analysis.Direction
 import com.framemate.app.analysis.ShootingGoal
+import com.framemate.app.travel.TravelCoachingWriter
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -47,6 +48,9 @@ object CoachingWriter {
 
     /** @param praiseIndex 칭찬 문구를 돌려 쓰기 위한 번호 (구도가 맞을 때마다 1씩 증가) */
     fun write(result: CompositionResult, goal: ShootingGoal, praiseIndex: Int = 0): Coaching? {
+        // 여행지 모드(포토스팟): 배경 중심 판단으로 따로 안내
+        result.scene?.let { return TravelCoachingWriter.write(it, praiseIndex) }
+
         val subject = result.subject
         val target = result.target
         // 인물을 못 찾았거나 참고 사진 준비 중: 분석 모듈이 준 안내를 그대로 사용
@@ -138,14 +142,14 @@ object CoachingWriter {
     }
 
     /** 화면 비율 차이 → 정도 표현 */
-    private fun degree(diff: Float): String = when {
+    internal fun degree(diff: Float): String = when {
         diff < 0.08f -> "살짝"
         diff < 0.18f -> "조금"
         else -> "많이"
     }
 
     /** 크기 비율(목표/현재, 1보다 큼) → 걸음 수 */
-    private fun steps(ratio: Float): String {
+    internal fun steps(ratio: Float): String {
         val r = if (ratio < 1f) 1f / ratio else ratio
         return when {
             r < 1.3f -> "반 걸음"
@@ -154,6 +158,6 @@ object CoachingWriter {
         }
     }
 
-    private fun pct(v: Float): String = "${(v * 100).roundToInt()}%"
+    internal fun pct(v: Float): String = "${(v * 100).roundToInt()}%"
 }
 
