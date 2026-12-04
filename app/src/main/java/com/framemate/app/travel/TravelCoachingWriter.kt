@@ -95,7 +95,7 @@ object TravelCoachingWriter {
                     direction = if (camDown) Direction.DOWN else Direction.UP,
                 )
             }
-            checks.isEmpty() -> Coaching(
+            horizon == null && !hasPerson -> Coaching(
                 title = "풍경이 넓게 보이도록 담아 보세요",
                 detail = "지평선이나 인물이 보이면 구도를 알려 드려요",
             )
