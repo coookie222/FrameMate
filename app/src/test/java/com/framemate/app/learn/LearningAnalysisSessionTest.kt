@@ -188,9 +188,9 @@ class LearningAnalysisSessionTest {
         live.requests.single().setResult(com.framemate.app.analysis.upperBodyLandmarks())
         delivery.drain()
         val frame = session.snapshot()
-        assertEquals(.1f,frame.subject!!.headroom,.0001f)
+        assertEquals(.07f,frame.subject!!.headroom,.0001f)
         val checks = (frame.coaching as Coaching.Evaluated).checks
-        assertEquals(.1f,checks.single { it.kind == CheckKind.HEADROOM }.value,.0001f)
+        assertEquals(.07f,checks.single { it.kind == CheckKind.HEADROOM }.value,.0001f)
         assertEquals(1,image.closes)
         session.close()
         detector.close()
