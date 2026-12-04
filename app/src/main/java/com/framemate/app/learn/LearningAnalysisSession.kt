@@ -30,6 +30,7 @@ internal class LearningAnalysisSession(
     private var generation = 0L
     private var goal = initialGoal
     private var viewport = 0 to 0
+    private var topInsetPx = 0
     private var transform: FloatArray? = null
     private val stabilizer = CoachingStabilizer()
     private var latest = LearningFrame()
@@ -64,7 +65,8 @@ internal class LearningAnalysisSession(
             SubjectBox(it.left, it.top, it.right, it.bottom, it.headroom)
         }
         val now = clock()
-        val coaching = stabilizer.update(LearningCoach.evaluate(goal, subject), now)
+        val topInset = if (viewport.second > 0) topInsetPx.toFloat() / viewport.second else 0f
+        val coaching = stabilizer.update(LearningCoach.evaluate(goal, subject, topInset), now)
         val hint = if (subject == null) result.tips.firstOrNull()?.message else null
         latest = LearningFrame(subject, coaching, hint)
         lastResultAt = completedAt
@@ -96,6 +98,11 @@ internal class LearningAnalysisSession(
         }
     }
 
+    /** 미리보기 위를 덮는 상단 바 높이(px). 머리 위 여백을 그 아래부터 재는 데 쓴다. */
+    fun setTopInset(px: Int) = synchronized(lock) {
+        if (!closed) topInsetPx = px.coerceAtLeast(0)
+    }
+
     fun setViewport(width: Int, height: Int) = synchronized(lock) {
         if (!closed && viewport != (width to height)) {
             viewport = width to height
@@ -123,7 +130,11 @@ internal class LearningAnalysisSession(
         if (target == null) image.close() else target.analyze(image)
     }
 
-    /** Used by both the watchdog and shutter so a stopped stream cannot save an old score. */
+    /**
+     * 최신 분석 결과를 돌려준다. 단순 조회가 아니라 **상태를 바꿀 수 있다**:
+     * 마지막 결과가 [MAX_RESULT_AGE_MS]보다 오래됐으면 점수·코칭을 초기화하고 빈 결과를 돌려준다.
+     * 카메라 프레임이 멈춰도 오래된 점수가 남지 않도록 화면 감시 루프(250ms)와 셔터가 함께 호출한다.
+     */
     fun snapshot(): LearningFrame = synchronized(lock) {
         val at = lastResultAt
         if (closed) return@synchronized LearningFrame()

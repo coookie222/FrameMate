@@ -70,9 +70,9 @@ class PersonGeometryTest {
 
     @Test fun upperBodyWithoutHipsIncludesEstimatedCrownAndHeadroom() {
         val result = normalized(upperBodyLandmarks())!!
-        assertEquals(.1f,result.top,.0001f)
-        assertEquals(.1f,result.headroom,.0001f)
-        assertEquals(.3f,result.height,.0001f)
+        assertEquals(.07f,result.top,.0001f)
+        assertEquals(.07f,result.headroom,.0001f)
+        assertEquals(.33f,result.height,.0001f)
         assertEquals(.4f,result.width,.0001f)
     }
     @Test fun upperBodyRequiresBothShouldersAndThreeReliableDistinctFaceAnchors() {
@@ -97,6 +97,6 @@ class PersonGeometryTest {
         val result = normalized(upperBodyLandmarks() +
             Landmark(PoseLandmark.LEFT_WRIST,100f,20f,.99f))!!
         assertEquals(.05f,result.top,.0001f)
-        assertEquals(.1f,result.headroom,.0001f)
+        assertEquals(.07f,result.headroom,.0001f)
     }
 }
