@@ -145,7 +145,7 @@ if (referenceUri != null) {
 - 참고 사진은 SINGLE_IMAGE_MODE, 카메라는 STREAM_MODE로 분석합니다.
 - 신뢰도 0.65 이상인 양쪽 어깨·골반과 총 8개 이상 관절, 또는 양쪽 어깨와
   얼굴 기준점(코·양쪽 눈·양쪽 귀 중 3개 이상)이 보이면 유효합니다. 골반이 잘린 상반신도 지원합니다.
-- 얼굴이 보이면 얼굴 중심~어깨의 세로 거리 절반만큼 얼굴 최상단을 위로 확장하여
+- 얼굴이 보이면 얼굴 중심~어깨 세로 거리의 0.65배만큼(PersonGeometry.CROWN_FACE_RATIO) 얼굴 최상단을 위로 확장하여
   정수리와 머리 위 여백(`PersonFrame.headroom`)을 추정합니다. 화면 밖은 0으로 제한합니다.
   머리보다 손을 높이 들어도 머리 여백은 손끝 여백과 분리해서 유지합니다.
   머리카락·모자·옷의 정확한 실루엣이 아니며, 얼굴이 안 보이면 관절 외곽을 사용합니다.
@@ -177,3 +177,7 @@ bash gradlew testDebugUnitTest assembleDebug lintDebug
 ## 이슈·PR·자동 검사
 
 작업 유형별 이슈 템플릿, Android CI, CodeRabbit 연결 방법은 [GitHub 작업 흐름](docs/github-workflow.md)을 참고하세요.
+
+## 학습 UI 분석 연동
+
+실제 분석기 연결, 학습 점수와 따라 찍기 점수의 구분, 자동 테스트 범위와 실기기 검증표는 [학습 분석 검증](docs/learning-analysis-validation.md)을 참고하세요.

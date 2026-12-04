@@ -1,14 +1,12 @@
 package com.framemate.app.learn
 
 import kotlin.math.abs
-import kotlin.math.max
-import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
  * 사진 찍기 학습 모드의 코칭 규칙 (UI 담당 구현).
  *
- * 분석 모듈이 주는 **인물 영역(subjectBox, 0~1 정규화)** 만으로 목표별 기준을 판단한다.
+ * 분석 모듈이 주는 **인물 영역과 별도 머리 여백(0~1 정규화)** 으로 목표별 기준을 판단한다.
  * - 안드로이드 클래스를 쓰지 않아 JVM 단위 테스트로 검증할 수 있다.
  * - 기준 숫자는 [Thresholds]에 모아 두었다. 실제 기기로 찍어 보며 조정하면 된다.
  */
@@ -36,7 +34,7 @@ enum class LearningGoal(
         label = "삼분할 구도",
         tabLabel = "삼분할",
         description = "인물을 삼분할선 위에 두는 연습.",
-        kinds = listOf(CheckKind.THIRDS_LINE, CheckKind.LEAD_ROOM),
+        kinds = listOf(CheckKind.THIRDS_LINE),
     ),
 }
 
@@ -47,11 +45,15 @@ enum class CheckKind(val chip: String, val reportLabel: String) {
     HEADROOM("머리 위 여백", "머리 위 여백"),
     SCENE_RATIO("인물 : 배경 비율", "인물 비율"),
     THIRDS_LINE("삼분할선 거리", "삼분할선 거리"),
+    /** 확장 기능(시선 방향 여유)용으로 남겨 둔다. 현재 학습 목표의 체크 항목에서는 쓰지 않는다. */
     LEAD_ROOM("시선 방향 여유", "시선 방향 여유"),
 }
 
-/** 인물 영역 (0~1, 왼쪽 위 원점). top은 정수리 근처. */
-data class SubjectBox(val left: Float, val top: Float, val right: Float, val bottom: Float) {
+/** 인물 외곽과 머리 위 여백. 손을 올리면 top과 headroom은 다를 수 있다. */
+data class SubjectBox(
+    val left: Float, val top: Float, val right: Float, val bottom: Float,
+    val headroom: Float = top,
+) {
     val centerX get() = (left + right) / 2
     val height get() = bottom - top
 }
@@ -100,14 +102,18 @@ object Thresholds {
     val HEADROOM = 0.08f..0.15f
     val SCENE_RATIO = 0.20f..0.35f
     const val THIRDS_TOLERANCE = 0.04f
+    /** 확장 기능(시선 방향 여유)용. 현재 삼분할 평가에서는 쓰지 않는다. */
     const val LEAD_ROOM_MIN = 1.5f
 }
 
 object LearningCoach {
 
     fun evaluate(goal: LearningGoal, subject: SubjectBox?): Coaching {
-        if (subject == null || subject.height <= 0f) return Coaching.Searching
+        if (subject == null || listOf(subject.left, subject.top, subject.right, subject.bottom, subject.headroom)
+                .any { !it.isFinite() } || subject.right <= subject.left || subject.height <= 0f)
+            return Coaching.Searching
         val s = subject.clamped()
+        if (s.right <= s.left || s.height <= 0f || s.headroom > s.bottom) return Coaching.Searching
         return when (goal) {
             LearningGoal.PORTRAIT -> build(
                 checks = listOf(size(s, 0.35f), position(s, 0.30f), headroom(s, 0.35f)),
@@ -124,7 +130,7 @@ object LearningCoach {
                 val side = if (onRight) "오른쪽" else "왼쪽"
                 val emptySide = if (onRight) "왼쪽" else "오른쪽"
                 build(
-                    checks = listOf(thirdsLine(s, 0.75f), leadRoom(s, 0.25f)),
+                    checks = listOf(thirdsLine(s, 1f)),
                     successTitle = "$side 선에 딱 맞았어요",
                     successBody = "이대로 셔터를 눌러 보세요. $emptySide 빈 공간이\n시선을 인물로 이끌어 줘요.",
                 )
@@ -137,7 +143,9 @@ object LearningCoach {
         if (subject.centerX < 0.5f) 1f / 3 else 2f / 3
 
     private fun build(checks: List<CheckResult>, successTitle: String, successBody: String): Coaching.Evaluated {
-        val score = (100 * (1 - checks.sumOf { it.penalty.toDouble() })).roundToInt().coerceIn(0, 100)
+        val rawScore = (100 * (1 - checks.sumOf { it.penalty.toDouble() })).roundToInt().coerceIn(0, 100)
+        // A passing score must agree with the checklist and highlighted shutter.
+        val score = if (checks.all { it.ok }) rawScore else rawScore.coerceAtMost(84)
         val primary = checks.filter { !it.ok }.maxByOrNull { it.penalty }
         return Coaching.Evaluated(score, checks, primary, successTitle, successBody)
     }
@@ -175,7 +183,7 @@ object LearningCoach {
     }
 
     private fun headroom(s: SubjectBox, weight: Float): CheckResult {
-        val v = s.top
+        val v = s.headroom
         val range = Thresholds.HEADROOM
         val (headline, advice) = when {
             v > range.endInclusive -> "머리 위가 너무 비어 있어요" to
@@ -213,22 +221,7 @@ object LearningCoach {
             "인물을 $side 선에 맞춰 보세요" to "카메라를 ${turn}으로 살짝 돌리면\n인물이 선 위에 와요."
         }
         return check(CheckKind.THIRDS_LINE, d, 0f..Thresholds.THIRDS_TOLERANCE, weight, saturate = 0.17f,
-            headline, advice, display = pct(d), target = "${pct(Thresholds.THIRDS_TOLERANCE)} 이내", barScale = 1f / 3)
-    }
-
-    private fun leadRoom(s: SubjectBox, weight: Float): CheckResult {
-        // 시선 방향은 알 수 없어서, "넓은 쪽 여백이 좁은 쪽보다 충분히 넓은가"로 근사한다.
-        val leftGap = s.left
-        val rightGap = 1f - s.right
-        val ratio = max(leftGap, rightGap) / min(leftGap, rightGap).coerceAtLeast(0.01f)
-        val v = ratio.coerceAtMost(9.9f)
-        val (headline, advice) = if (v >= Thresholds.LEAD_ROOM_MIN) {
-            "시선 쪽 여유가 충분해요" to ""
-        } else {
-            "인물이 가운데에 가까워요" to "인물이 바라보는 쪽에 빈 공간이\n더 넓게 남도록 옮겨 보세요."
-        }
-        return check(CheckKind.LEAD_ROOM, v, Thresholds.LEAD_ROOM_MIN..10f, weight, saturate = 1f,
-            headline, advice, display = "%.1f배".format(v), target = "${Thresholds.LEAD_ROOM_MIN}배 이상", barScale = 3f)
+            headline, advice, display = pct(d), target = "${pct(Thresholds.THIRDS_TOLERANCE)} 이내", barScale = 1f / 3, ideal = 0f)
     }
 
     /**
@@ -246,6 +239,7 @@ object LearningCoach {
         display: String,
         target: String,
         barScale: Float,
+        ideal: Float = (range.start + range.endInclusive) / 2,
     ): CheckResult {
         val ok = v in range
         val outside = when {
@@ -253,9 +247,8 @@ object LearningCoach {
             v > range.endInclusive -> v - range.endInclusive
             else -> 0f
         }
-        val half = (range.endInclusive - range.start) / 2
-        val mid = range.start + half
-        val inner = if (ok && half > 0f) 0.15f * (abs(v - mid) / half).coerceAtMost(1f) else 0f
+        val span = maxOf(ideal - range.start, range.endInclusive - ideal)
+        val inner = if (ok && span > 0f) 0.15f * (abs(v - ideal) / span).coerceAtMost(1f) else 0f
         val raw = if (ok) inner else (0.15f + 0.85f * (outside / saturate)).coerceAtMost(1f)
         return CheckResult(
             kind = kind,
@@ -273,6 +266,7 @@ object LearningCoach {
 
     private fun SubjectBox.clamped() = SubjectBox(
         left.coerceIn(0f, 1f), top.coerceIn(0f, 1f), right.coerceIn(0f, 1f), bottom.coerceIn(0f, 1f),
+        headroom.coerceIn(0f, 1f),
     )
 
     private fun pct(v: Float) = "${(v * 100).roundToInt()}%"
@@ -294,55 +288,40 @@ fun withIGa(word: String): String {
 }
 
 /**
- * 코칭 카드가 프레임마다 깜빡이지 않게 잡아 주는 장치.
- * - "지금 고칠 한 가지"는 새 항목이 [holdMs] 이상 계속될 때만 바꾼다.
- * - 인물이 잠깐 안 잡혀도 [lostMs] 동안은 마지막 결과를 유지한다.
+ * 현재 수치와 성공 여부는 즉시 반영하고, 여전히 실패한 코칭 항목 사이의 전환만 지연한다.
+ * 인식 실패·성공 전환에서는 예전 점수나 촬영 가능 상태를 유지하지 않는다.
  */
-class CoachingStabilizer(
-    private val holdMs: Long = 700,
-    private val lostMs: Long = 800,
-) {
+class CoachingStabilizer(private val holdMs: Long = 700) {
     private var shown: Coaching = Coaching.Searching
-    private var candidateKey: String? = null
+    private var candidateKey: CheckKind? = null
     private var candidateSince = 0L
-    private var lastSeen = Long.MIN_VALUE
 
     fun reset() {
         shown = Coaching.Searching
         candidateKey = null
-        lastSeen = Long.MIN_VALUE
     }
 
     fun update(next: Coaching, nowMs: Long): Coaching {
-        if (next is Coaching.Searching) {
-            if (shown !is Coaching.Searching && nowMs - lastSeen < lostMs) return shown
-            shown = next
-            candidateKey = null
+        if (next !is Coaching.Evaluated) {
+            reset()
             return shown
         }
-        next as Coaching.Evaluated
-        lastSeen = nowMs
-        val current = shown
-        val nextKey = next.primary?.kind?.name ?: "OK"
-        if (current !is Coaching.Evaluated) {
+        val previous = shown as? Coaching.Evaluated
+        val previousKind = previous?.primary?.kind
+        val previousCheck = next.checks.firstOrNull { it.kind == previousKind && !it.ok }
+        val nextKind = next.primary?.kind
+        if (previousCheck == null || nextKind == previousKind || nextKind == null) {
             shown = next
             candidateKey = null
-            return shown
-        }
-        val currentKey = current.primary?.kind?.name ?: "OK"
-        if (nextKey == currentKey) {
-            // 같은 항목이면 숫자(점수·막대)만 바로 갱신
-            shown = next
-            candidateKey = null
-            return shown
-        }
-        if (candidateKey != nextKey) {
-            candidateKey = nextKey
-            candidateSince = nowMs
-        }
-        if (nowMs - candidateSince >= holdMs) {
-            shown = next
-            candidateKey = null
+        } else {
+            if (candidateKey != nextKind) {
+                candidateKey = nextKind
+                candidateSince = nowMs
+            }
+            shown = if (nowMs - candidateSince >= holdMs) {
+                candidateKey = null
+                next
+            } else next.copy(primary = previousCheck)
         }
         return shown
     }

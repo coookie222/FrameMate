@@ -29,7 +29,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.framemate.app.analysis.CompositionAnalyzer
-import com.framemate.app.analysis.DemoCompositionAnalyzer
+import com.framemate.app.analysis.MlKitCompositionAnalyzer
 import com.framemate.app.camera.ReferenceSlot
 import com.framemate.app.data.PracticeRecord
 import com.framemate.app.data.PracticeRepository
@@ -69,7 +69,7 @@ private object Routes {
  * 학습: 목표 선택 → 학습 카메라 → 촬영 리포트, 카메라 ↔ 원리 상세
  * 따라 찍기: 기존 카메라 흐름([followFlow], 이지현) 그대로 사용
  *
- * @param analyzerFactory 학습 카메라용 분석기. 실제 분석 모듈이 합쳐지면 여기서 교체.
+ * @param analyzerFactory 학습 카메라용 분석기 팩토리. 해당 경로가 소유하고 종료 시 해제한다.
  */
 @Composable
 fun FrameMateApp(
@@ -77,7 +77,7 @@ fun FrameMateApp(
     email: String,
     onSignOut: () -> Unit,
     followFlow: @Composable (referenceUri: Uri?, slot: ReferenceSlot) -> Unit,
-    analyzerFactory: () -> CompositionAnalyzer = { DemoCompositionAnalyzer() },
+    analyzerFactory: () -> CompositionAnalyzer = { MlKitCompositionAnalyzer() },
 ) {
     val context = LocalContext.current.applicationContext
     // 계정이 바뀌면 저장소(캐시·Firestore 경로)도 새로 만들어 이전 사용자 기록이 보이지 않게 한다.
@@ -151,7 +151,8 @@ private fun AppNavHost(
         }
 
         composable(Routes.LEARN_CAMERA, listOf(navArgument("goal") { type = NavType.StringType })) { entry ->
-            val analyzer = remember { analyzerFactory() }
+            val analyzer = remember(entry, analyzerFactory) { analyzerFactory() }
+            DisposableEffect(analyzer) { onDispose { analyzer.close() } }
             LearnCameraScreen(
                 initialGoal = entry.goalArg(),
                 analyzer = analyzer,

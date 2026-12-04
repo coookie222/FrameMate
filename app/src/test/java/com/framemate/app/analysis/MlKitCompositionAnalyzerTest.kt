@@ -131,7 +131,7 @@ class MlKitCompositionAnalyzerTest {
         a.analyze(frame.image) { result=it }; live.requests[0].setResult(upperBodyLandmarks())
         assertTrue(result!!.personDetected)
         assertEquals(100,result!!.score)
-        assertEquals(.1f,result!!.subject!!.headroom,.0001f)
+        assertEquals(.07f,result!!.subject!!.headroom,.0001f)
         assertEquals(result!!.subject,result!!.target)
         assertEquals(1,frame.closes)
         a.close()

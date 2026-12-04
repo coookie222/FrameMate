@@ -265,16 +265,32 @@ fun relativeTime(time: Long, now: Long = System.currentTimeMillis()): String {
 }
 
 /** 앱 안에 저장된 학습 사진을 갤러리(Pictures/FrameMate)로 복사한다. */
-private fun copyToGallery(context: Context, file: File): Boolean = runCatching {
-    // 다른 기기에서 찍은 기록은 사진 파일이 이 기기에 없다. 빈 갤러리 항목을 만들지 않도록 먼저 확인.
-    if (!file.exists()) return false
+internal fun copyToGallery(context: Context, file: File): Boolean {
     val resolver = context.contentResolver
-    val values = ContentValues().apply {
-        put(MediaStore.MediaColumns.DISPLAY_NAME, file.nameWithoutExtension)
-        put(MediaStore.MediaColumns.MIME_TYPE, "image/jpeg")
-        put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/FrameMate")
+    var pendingUri: android.net.Uri? = null
+    return try {
+        // 원본을 열 수 없는 경우에는 갤러리 항목을 만들지 않는다.
+        file.inputStream().use { input ->
+            val values = ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, file.name)
+                put(MediaStore.MediaColumns.MIME_TYPE, "image/jpeg")
+                put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/FrameMate")
+                put(MediaStore.Images.Media.IS_PENDING, 1)
+            }
+            val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+                ?: return false
+            pendingUri = uri
+            val output = resolver.openOutputStream(uri)
+                ?: throw java.io.IOException("Cannot open gallery output")
+            output.use { input.copyTo(it) }
+            val published = resolver.update(uri, ContentValues().apply {
+                put(MediaStore.Images.Media.IS_PENDING, 0)
+            }, null, null)
+            check(published == 1) { "Cannot publish gallery photo" }
+        }
+        true
+    } catch (_: Exception) {
+        pendingUri?.let { uri -> runCatching { resolver.delete(uri, null, null) } }
+        false
     }
-    val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return false
-    resolver.openOutputStream(uri)?.use { out -> file.inputStream().use { it.copyTo(out) } } ?: return false
-    true
-}.getOrDefault(false)
+}
