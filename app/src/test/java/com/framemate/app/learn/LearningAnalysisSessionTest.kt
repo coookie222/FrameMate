@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Matrix
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
+import com.framemate.app.analysis.CoachingTip
 import com.framemate.app.analysis.CompositionAnalyzer
 import com.framemate.app.analysis.CompositionResult
 import com.framemate.app.analysis.PersonFrame
@@ -32,10 +33,15 @@ private class PendingAnalysis : CompositionAnalyzer {
     override fun analyze(image: ImageProxy, onResult: (CompositionResult) -> Unit) {
         requests += Pending(image, revision, onResult)
     }
-    fun complete(index: Int, person: PersonFrame? = PersonFrame(.35f,.12f,.65f,.64f), score: Int = 1) {
+    fun complete(
+        index: Int,
+        person: PersonFrame? = PersonFrame(.35f,.12f,.65f,.64f),
+        score: Int = 1,
+        tips: List<CoachingTip> = emptyList(),
+    ) {
         val pending = requests[index]
         pending.image.close()
-        pending.callback(CompositionResult(person != null, score = score, revision = pending.revision, subject = person))
+        pending.callback(CompositionResult(person != null, score = score, tips = tips, revision = pending.revision, subject = person))
     }
     override fun close() { closes++ }
 }
@@ -127,6 +133,41 @@ class LearningAnalysisSessionTest {
         assertEquals(0,backend.closes)
         assertNull(backend.transform)
         assertSame(Coaching.Searching,session.snapshot().coaching)
+    }
+
+    @Test fun hintCarriesAnalyzerTipOnlyWhilePersonIsMissing() {
+        val session = session()
+        val reason = "한 명의 양쪽 어깨와 얼굴 또는 골반이 화면 안에 보이도록 담아 주세요"
+        session.analyze(TestFrame().image)
+        backend.complete(0, null, tips = listOf(CoachingTip(reason)))
+        delivery.drain()
+        val missing = session.snapshot()
+        assertNull(missing.subject)
+        assertSame(Coaching.Searching, missing.coaching)
+        assertEquals(reason, missing.hint)
+
+        now = 150
+        session.analyze(TestFrame().image)
+        backend.complete(1, tips = listOf(CoachingTip("참고 사진 분석 완료")))
+        delivery.drain()
+        val found = session.snapshot()
+        assertNotNull(found.subject)
+        assertTrue(found.coaching is Coaching.Evaluated)
+        assertNull(found.hint)
+        session.close()
+    }
+
+    @Test fun headroomIsMeasuredBelowTopBar() {
+        val session = session()
+        session.setViewport(1000, 1000)
+        session.setTopInset(100)
+        session.analyze(TestFrame().image)
+        backend.complete(0, PersonFrame(.35f,.02f,.65f,.54f,headroom=.28f))
+        delivery.drain()
+        val checks = (session.snapshot().coaching as Coaching.Evaluated).checks
+        // 미리보기 맨 위 기준 28%, 상단 바 10% → 보이는 영역 기준 (0.28 - 0.1) / 0.9 = 20%
+        assertEquals(.2f, checks.single { it.kind == CheckKind.HEADROOM }.value, .001f)
+        session.close()
     }
 
     @Test fun detectionLossClearsScoreImmediately() {
