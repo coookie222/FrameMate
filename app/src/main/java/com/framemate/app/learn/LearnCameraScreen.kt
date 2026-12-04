@@ -73,7 +73,6 @@ import com.framemate.app.home.PhotoThumbnail
 import com.framemate.app.ui.components.BarIconButton
 import com.framemate.app.ui.theme.FmColors
 import com.framemate.app.ui.theme.FmShape
-import com.framemate.app.ui.theme.FmType
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import java.io.File
@@ -363,12 +362,8 @@ fun LearnCameraScreen(
                         )
                     },
                 )
-                Text(
-                    "후면\n카메라",
-                    style = FmType.numeric(11f),
-                    color = FmColors.Fg3,
-                    modifier = Modifier.size(48.dp),
-                )
+                // 카메라 전환 버튼 자리: 셔터가 가운데에 오도록 빈칸으로 둔다
+                Spacer(Modifier.size(48.dp))
             }
         }
     }
