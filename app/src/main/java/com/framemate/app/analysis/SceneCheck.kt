@@ -42,6 +42,8 @@ data class SceneCheck(
     val personMissing: Boolean = false,
     /** 인물 상반신 크기 ÷ 실루엣 크기 (머리~어깨 길이). 1보다 크면 인물이 크게 보임 */
     val personScale: Float? = null,
+    /** 이 판단에 쓴 인물 안내 설정(모드·실루엣 표시·포토스팟 위치)의 버전. 설정이 바뀐 뒤의 이전 결과를 거른다. */
+    val guideVersion: Long = 0,
 ) {
     enum class Status {
         /** 카메라 화면을 아직 못 읽음 */

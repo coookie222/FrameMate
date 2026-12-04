@@ -54,7 +54,10 @@ interface CompositionAnalyzer : AutoCloseable {
 data class CompositionResult(
     /** 화면에 인물이 잡혔는지 */
     val personDetected: Boolean,
-    /** 구도 일치도 0~100. 목표의 기준이 없거나 계산할 수 없으면 null */
+    /**
+     * 구도 일치도 0~100. 목표의 기준이 없거나 계산할 수 없으면 null.
+     * 여행지 모드에서 [scene]이 있으면 인물 점수가 아니라 여행지(배경 중심) 점수다.
+     */
     val score: Int? = null,
     /** 코칭 문구들. 중요한 것부터 정렬 (화면에는 첫 번째만 크게 표시) */
     val tips: List<CoachingTip> = emptyList(),
