@@ -55,15 +55,45 @@ val FmShape = RoundedCornerShape(3.dp)
 
 @Composable
 fun FrameMateTheme(content: @Composable () -> Unit) {
+    // 비워 둔 슬롯은 Material 기본 보라색으로 채워지므로, Material 컴포넌트를 그대로 쓰는 화면
+    // (로그인 · 포토스팟 · 다이얼로그 · 메뉴 등)도 3안 색만 나오게 모든 슬롯을 토큰으로 채운다.
     MaterialTheme(
         colorScheme = lightColorScheme(
             primary = FmColors.Fg,
             onPrimary = FmColors.SurfaceRaised,
+            primaryContainer = FmColors.Focus,
+            onPrimaryContainer = FmColors.Fg,
+            inversePrimary = FmColors.Focus,
+            secondary = FmColors.Fg2,
+            onSecondary = FmColors.SurfaceRaised,
+            secondaryContainer = FmColors.MapBg,
+            onSecondaryContainer = FmColors.Fg,
+            tertiary = FmColors.Gold,
+            onTertiary = FmColors.SurfaceRaised,
+            tertiaryContainer = FmColors.Focus,
+            onTertiaryContainer = FmColors.Fg,
             background = FmColors.SurfaceBase,
             onBackground = FmColors.Fg,
             surface = FmColors.SurfaceRaised,
             onSurface = FmColors.Fg,
+            surfaceVariant = FmColors.MapBg,
+            onSurfaceVariant = FmColors.Fg2,
+            surfaceTint = FmColors.SurfaceRaised,
+            inverseSurface = FmColors.Fg,
+            inverseOnSurface = FmColors.OnDark,
             error = FmColors.Error,
+            onError = FmColors.SurfaceRaised,
+            errorContainer = FmColors.SurfaceRaised,
+            onErrorContainer = FmColors.AdjustText,
+            outline = FmColors.Border14,
+            outlineVariant = FmColors.Border08,
+            surfaceBright = FmColors.SurfaceRaised,
+            surfaceDim = FmColors.SurfaceBase,
+            surfaceContainerLowest = FmColors.SurfaceRaised,
+            surfaceContainerLow = FmColors.SurfaceRaised,
+            surfaceContainer = FmColors.SurfaceRaised,
+            surfaceContainerHigh = FmColors.SurfaceRaised,
+            surfaceContainerHighest = FmColors.SurfaceBase,
         ),
         content = content,
     )

@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -52,6 +53,8 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.framemate.app.auth.firebaseErrorMessage
 import com.google.firebase.auth.FirebaseAuth
+import com.framemate.app.ui.components.fmTextFieldColors
+import com.framemate.app.ui.theme.FmColors
 import kotlinx.coroutines.launch
 
 @Composable
@@ -227,7 +230,8 @@ private fun PhotoSpotCard(
 ) {
     Card(
         onClick = onOpen,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+        colors = CardDefaults.cardColors(containerColor = FmColors.SurfaceRaised, contentColor = FmColors.Fg),
+        border = BorderStroke(1.dp, FmColors.Border08),
     ) {
         Column {
             val image = spot.referenceUri ?: spot.imageUrl
@@ -311,19 +315,19 @@ private fun PhotoSpotEditor(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("장소/구도 이름") }, singleLine = true)
-                OutlinedTextField(value = location, onValueChange = { location = it }, label = { Text("위치 (선택)") }, singleLine = true)
+                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("장소/구도 이름") }, colors = fmTextFieldColors(), singleLine = true)
+                OutlinedTextField(value = location, onValueChange = { location = it }, label = { Text("위치 (선택)") }, colors = fmTextFieldColors(), singleLine = true)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
                         value = latText, onValueChange = { latText = it },
                         label = { Text("위도 (선택)") }, singleLine = true,
-                        isError = coordinates == null, modifier = Modifier.weight(1f),
+                        isError = coordinates == null, modifier = Modifier.weight(1f), colors = fmTextFieldColors(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     )
                     OutlinedTextField(
                         value = lngText, onValueChange = { lngText = it },
                         label = { Text("경도 (선택)") }, singleLine = true,
-                        isError = coordinates == null, modifier = Modifier.weight(1f),
+                        isError = coordinates == null, modifier = Modifier.weight(1f), colors = fmTextFieldColors(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     )
                 }
@@ -331,8 +335,8 @@ private fun PhotoSpotEditor(
                     Text("위도(-90~90)와 경도(-180~180)를 함께 숫자로 입력하거나 둘 다 비워 주세요.",
                         color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 }
-                OutlinedTextField(value = direction, onValueChange = { direction = it }, label = { Text("촬영 방향 안내 (선택)") })
-                OutlinedTextField(value = placement, onValueChange = { placement = it }, label = { Text("인물 배치 안내 (선택)") })
+                OutlinedTextField(value = direction, onValueChange = { direction = it }, label = { Text("촬영 방향 안내 (선택)") }, colors = fmTextFieldColors())
+                OutlinedTextField(value = placement, onValueChange = { placement = it }, label = { Text("인물 배치 안내 (선택)") }, colors = fmTextFieldColors())
                 Text("실루엣 위치 (선택) · 참고 사진 기준 어깨선 가운데와 어깨 너비를 0~1로 넣어요.",
                     style = MaterialTheme.typography.bodySmall)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -347,7 +351,7 @@ private fun PhotoSpotEditor(
                 OutlinedTextField(
                     value = imageUrl, onValueChange = { imageUrl = it },
                     label = { Text("공유 사진 HTTPS 주소 (선택)") }, singleLine = true,
-                    isError = !validUrl,
+                    isError = !validUrl, colors = fmTextFieldColors(),
                 )
                 Text("기기 사진은 이 기기에만 남아요. 팀원에게도 보이려면 HTTPS 사진 주소를 입력하세요.",
                     style = MaterialTheme.typography.bodySmall)
@@ -391,7 +395,7 @@ private fun RatioField(value: String, onChange: (String) -> Unit, label: String,
     OutlinedTextField(
         value = value, onValueChange = onChange,
         label = { Text(label) }, singleLine = true,
-        isError = isError, modifier = modifier,
+        isError = isError, modifier = modifier, colors = fmTextFieldColors(),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
     )
 }

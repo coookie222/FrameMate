@@ -25,6 +25,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -144,6 +145,11 @@ fun ResultScreen(
                 Slider(
                     value = blend,
                     onValueChange = { blend = it },
+                    colors = SliderDefaults.colors(
+                        thumbColor = FmColors.Fg,
+                        activeTrackColor = FmColors.Focus,
+                        inactiveTrackColor = FmColors.Track,
+                    ),
                     modifier = Modifier
                         .weight(1f)
                         .padding(horizontal = 8.dp),

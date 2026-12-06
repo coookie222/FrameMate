@@ -260,7 +260,7 @@ private fun MainTabs(
                     onOpenReport = { nav.navigate(Routes.report(it.id, fromCamera = false)) },
                     onSeeAllReports = { onTabChange(MainTab.RECORDS) },
                 )
-                // 앱 바깥(MainActivity)은 어두운 테마라서, 다른 탭처럼 밝은 배경과 글자색을 깔아 준다.
+                // 다른 탭처럼 밝은 배경과 글자색을 깔아 준다.
                 MainTab.TRAVEL -> Surface(color = FmColors.SurfaceBase, contentColor = FmColors.Fg) {
                     PhotoSpotScreen(
                         userId = userId,
