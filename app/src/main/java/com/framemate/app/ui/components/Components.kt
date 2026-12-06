@@ -16,7 +16,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextFieldColors
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -132,6 +134,23 @@ fun SecondaryButton(
         Text(text, style = textStyle, color = if (enabled) FmColors.Fg else FmColors.Fg3)
     }
 }
+
+/** Material 입력 칸을 L01 입력 칸 색(흰 바탕 + 14% 테두리, 포커스 fg, 오류 error)에 맞춘다. */
+@Composable
+fun fmTextFieldColors(): TextFieldColors = OutlinedTextFieldDefaults.colors(
+    focusedContainerColor = FmColors.SurfaceRaised,
+    unfocusedContainerColor = FmColors.SurfaceRaised,
+    disabledContainerColor = FmColors.SurfaceRaised,
+    errorContainerColor = FmColors.SurfaceRaised,
+    focusedBorderColor = FmColors.Fg,
+    unfocusedBorderColor = FmColors.Border14,
+    disabledBorderColor = FmColors.Border08,
+    errorBorderColor = FmColors.Error,
+    focusedLabelColor = FmColors.Fg,
+    unfocusedLabelColor = FmColors.Fg3,
+    errorLabelColor = FmColors.Error,
+    cursorColor = FmColors.Fg,
+)
 
 /** 48dp 원형 터치 영역 안의 아이콘 (상단 바). */
 @Composable

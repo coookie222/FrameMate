@@ -29,6 +29,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import com.framemate.app.ui.components.fmTextFieldColors
+import com.framemate.app.ui.theme.FmColors
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 
@@ -41,7 +43,7 @@ fun FirebaseAuthGate(content: @Composable (FirebaseUser) -> Unit) {
         auth.addAuthStateListener(listener)
         onDispose { auth.removeAuthStateListener(listener) }
     }
-    Surface(Modifier.fillMaxSize()) {
+    Surface(Modifier.fillMaxSize(), color = FmColors.SurfaceBase, contentColor = FmColors.Fg) {
         val signedInUser = user
         if (signedInUser == null) {
             EmailPasswordScreen(auth)
@@ -74,14 +76,14 @@ private fun EmailPasswordScreen(auth: FirebaseAuth) {
             value = email, onValueChange = { email = it }, enabled = !busy,
             label = { Text("이메일") }, singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-            modifier = Modifier.fillMaxWidth(),
+            colors = fmTextFieldColors(), modifier = Modifier.fillMaxWidth(),
         )
         OutlinedTextField(
             value = password, onValueChange = { password = it }, enabled = !busy,
             label = { Text("비밀번호") }, singleLine = true,
             visualTransformation = PasswordVisualTransformation(),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-            modifier = Modifier.fillMaxWidth(),
+            colors = fmTextFieldColors(), modifier = Modifier.fillMaxWidth(),
         )
         if (signingUp) {
             OutlinedTextField(
@@ -89,7 +91,7 @@ private fun EmailPasswordScreen(auth: FirebaseAuth) {
                 label = { Text("비밀번호 확인") }, singleLine = true,
                 visualTransformation = PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                modifier = Modifier.fillMaxWidth(),
+                colors = fmTextFieldColors(), modifier = Modifier.fillMaxWidth(),
             )
             Text("비밀번호는 6자 이상으로 입력해 주세요.")
         }
