@@ -17,7 +17,7 @@ import androidx.compose.ui.platform.LocalContext
  * [onPitch]는 앞뒤로 숙인 각도(카메라가 아래를 보면 +)를 같은 방식으로 알려 준다.
  */
 @Composable
-fun DeviceRollEffect(onRoll: (Float?) -> Unit, onPitch: (Float?) -> Unit = {}) {
+fun DeviceRollEffect(onPitch: (Float?) -> Unit = {}, onRoll: (Float?) -> Unit) {
     val context = LocalContext.current
     val latest by rememberUpdatedState(onRoll)
     val latestPitch by rememberUpdatedState(onPitch)
