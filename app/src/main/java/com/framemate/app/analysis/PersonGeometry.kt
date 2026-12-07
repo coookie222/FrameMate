@@ -18,6 +18,11 @@ internal object PersonGeometry {
         PoseLandmark.LEFT_HIP, PoseLandmark.RIGHT_HIP)
 
     private val shoulders = setOf(PoseLandmark.LEFT_SHOULDER, PoseLandmark.RIGHT_SHOULDER)
+    private val eyes = setOf(PoseLandmark.LEFT_EYE, PoseLandmark.RIGHT_EYE)
+    private val hips = setOf(PoseLandmark.LEFT_HIP, PoseLandmark.RIGHT_HIP)
+    private val knees = setOf(PoseLandmark.LEFT_KNEE, PoseLandmark.RIGHT_KNEE)
+    private val feet = setOf(PoseLandmark.LEFT_ANKLE, PoseLandmark.RIGHT_ANKLE, PoseLandmark.LEFT_HEEL,
+        PoseLandmark.RIGHT_HEEL, PoseLandmark.LEFT_FOOT_INDEX, PoseLandmark.RIGHT_FOOT_INDEX)
     private val face = setOf(PoseLandmark.NOSE, PoseLandmark.LEFT_EYE, PoseLandmark.RIGHT_EYE,
         PoseLandmark.LEFT_EAR, PoseLandmark.RIGHT_EAR)
 
@@ -58,7 +63,17 @@ internal object PersonGeometry {
             shoulderPoints.map { it.x }.average().toFloat(), shoulderY,
             kotlin.math.abs(shoulderPoints[0].x - shoulderPoints[1].x),
         ) else null
-        return PersonFrame(l, t, r, b, headroom = crown, shoulders = shoulderInfo)
+        // Body lines for full-body framing (learning camera). Points outside the frame were dropped above,
+        // so feet cut off by the frame edge read as null while the knees stay visible.
+        fun averageY(types: Set<Int>) = visible.filter { it.type in types }.takeIf { it.isNotEmpty() }
+            ?.map { it.y }?.average()?.toFloat()
+        val body = BodyLines(
+            eyeY = averageY(eyes),
+            hipY = averageY(hips),
+            kneeY = visible.filter { it.type in knees }.maxOfOrNull { it.y },
+            feetY = visible.filter { it.type in feet }.maxOfOrNull { it.y },
+        )
+        return PersonFrame(l, t, r, b, headroom = crown, shoulders = shoulderInfo, body = body)
     }
 
     /** upright buffer → sensor → actual PreviewView → normalized viewport. */

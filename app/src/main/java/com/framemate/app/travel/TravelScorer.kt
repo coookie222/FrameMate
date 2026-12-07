@@ -244,6 +244,15 @@ object TravelScorer {
         return if (abs(degrees) > 45f) null else degrees
     }
 
+    /**
+     * 중력 센서 값(y: 위쪽, z: 화면에서 나오는 쪽)으로 세로로 든 휴대폰을 앞뒤로 숙인 각도를 구한다.
+     * 후면 카메라가 아래(바닥 쪽)를 보도록 숙이면 +. 거의 눕혀서 판단할 수 없으면 null. (학습 전신 #38)
+     */
+    fun pitchFromGravity(ay: Float, az: Float): Float? {
+        if (hypot(ay, az) < 0.35f * 9.81f || ay <= 0f) return null
+        return Math.toDegrees(atan2(az, ay).toDouble()).toFloat()
+    }
+
     private fun clamp01(v: Float) = v.coerceIn(0f, 1f)
 }
 

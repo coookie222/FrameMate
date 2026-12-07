@@ -119,6 +119,34 @@ class PersonGeometryTest {
         assertNull(result.shoulders)
     }
 
+    @Test fun bodyLinesComeFromEyesHipsKneesAndFeet() {
+        // landmarks(): 9점이 위에서 아래로 .2 ~ .8 사이에 고르게 놓임 (골반 .35/.425, 무릎 .575/.65, 발목 .725/.8)
+        val body = normalized(landmarks())!!.body
+        assertNull(body.eyeY) // 눈 점이 없음 (코만 있음)
+        assertEquals(.3875f,body.hipY!!,.0001f)
+        assertEquals(.65f,body.kneeY!!,.0001f)
+        assertEquals(.8f,body.feetY!!,.0001f)
+    }
+
+    @Test fun upperBodyHasEyesButNoFeet() {
+        val body = normalized(upperBodyLandmarks())!!.body
+        assertEquals(.2f,body.eyeY!!,.0001f)
+        assertNull(body.hipY)
+        assertNull(body.kneeY)
+        assertNull(body.feetY)
+    }
+
+    @Test fun feetOutsideTheFrameReadAsCutWhileKneesStay() {
+        // 발목이 화면 아래 밖(y > 1)이면 버려져서 발은 null, 무릎은 남음 → 학습 코칭이 "발이 잘렸어요"로 안내
+        // 발목 2점이 빠져도 인물로 인식되도록 눈 2점을 더한다 (어깨 + 얼굴 점 3개)
+        val points = landmarks().map {
+            if (it.type == PoseLandmark.LEFT_ANKLE || it.type == PoseLandmark.RIGHT_ANKLE) it.copy(y = 420f) else it
+        } + listOf(Landmark(PoseLandmark.LEFT_EYE,135f,60f,.99f), Landmark(PoseLandmark.RIGHT_EYE,165f,60f,.99f))
+        val body = normalized(points)!!.body
+        assertNull(body.feetY)
+        assertNotNull(body.kneeY)
+    }
+
     @Test fun smootherBlendsShouldersAndRestartsAfterAGap() {
         val a = PersonFrame(.3f,.2f,.7f,.8f,shoulders = Shoulders(.5f,.4f,.4f))
         val b = PersonFrame(.3f,.2f,.7f,.8f,shoulders = Shoulders(.6f,.4f,.2f))

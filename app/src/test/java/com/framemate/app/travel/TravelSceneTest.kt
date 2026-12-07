@@ -194,6 +194,18 @@ class HorizonFinderTest {
     }
 }
 
+class DevicePitchTest {
+    @Test fun uprightPhoneIsLevelAndTiltingTheCameraDownIsPositive() {
+        assertEquals(0f, TravelScorer.pitchFromGravity(9.81f, 0f)!!, 0.01f)
+        // 화면이 하늘 쪽으로 30° 젖혀짐 = 후면 카메라가 30° 아래를 봄
+        val down = TravelScorer.pitchFromGravity(9.81f * 0.866f, 9.81f * 0.5f)!!
+        assertEquals(30f, down, 0.1f)
+        // 거의 눕히거나 뒤집으면 판단하지 않음
+        assertNull(TravelScorer.pitchFromGravity(0.5f, 0.5f))
+        assertNull(TravelScorer.pitchFromGravity(-9.0f, 1f))
+    }
+}
+
 class TravelFreeTest {
     @Test fun horizonOnThirdWithoutPersonIsGood() {
         val s = TravelScorer.evaluateFree(rollDegrees = 0f, horizonY = 0.34f, person = null)
