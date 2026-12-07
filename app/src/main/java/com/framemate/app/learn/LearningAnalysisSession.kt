@@ -102,13 +102,13 @@ internal class LearningAnalysisSession(
     }
 
     /** 미리보기 위를 덮는 상단 바 높이(px). 머리 위 여백을 그 아래부터 재는 데 쓴다. */
+    fun setTopInset(px: Int) = synchronized(lock) {
+        if (!closed) topInsetPx = px.coerceAtLeast(0)
+    }
+
     /** 휴대폰을 앞뒤로 숙인 각도. 전신 사진에서 위에서 내려다보고 찍는지 판단하는 데 쓴다 (#38) */
     fun setPitch(degrees: Float?) {
         pitchDegrees = degrees?.takeIf { it.isFinite() }
-    }
-
-    fun setTopInset(px: Int) = synchronized(lock) {
-        if (!closed) topInsetPx = px.coerceAtLeast(0)
     }
 
     fun setViewport(width: Int, height: Int) = synchronized(lock) {
