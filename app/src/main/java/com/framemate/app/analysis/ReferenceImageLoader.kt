@@ -41,6 +41,17 @@ suspend fun loadReferenceBitmap(
     }.getOrNull()
 }
 
+/** 사진 비율(너비/높이). EXIF 회전이 반영되도록 아주 작게 디코딩해서 잰다. */
+suspend fun loadImageAspect(context: Context, uri: Uri): Float? = withContext(Dispatchers.IO) {
+    runCatching {
+        val source = ImageDecoder.createSource(context.contentResolver, uri)
+        val bitmap = ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+            decoder.setTargetSampleSize(maxOf(1, maxOf(info.size.width, info.size.height) / 64))
+        }
+        (bitmap.width.toFloat() / bitmap.height).also { bitmap.recycle() }
+    }.getOrNull()?.takeIf { it.isFinite() && it > 0f }
+}
+
 /** [bitmap]의 가운데를 너비/높이 = [aspect] 비율로 잘라낸다. */
 private fun centerCrop(bitmap: Bitmap, aspect: Float): Bitmap {
     val w = bitmap.width
