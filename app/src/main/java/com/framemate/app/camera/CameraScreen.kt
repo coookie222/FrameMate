@@ -217,11 +217,11 @@ fun CameraScreen(
     var referenceOn by rememberSaveable(referenceUri) { mutableStateOf(true) }
     val activeReference = referenceUri?.takeIf { referenceOn }
 
-    // 따라 찍기: 세로 참고 사진이면 미리보기(= 찍히는 사진)를 참고 사진 비율에 맞춰 같은 모양으로 찍는다.
-    // 가로 사진은 미리보기가 너무 납작해지므로 지금처럼 화면 비율로 가운데를 자른다.
+    // 참고 사진이 있으면 미리보기(= 찍히는 사진)를 참고 사진 비율에 맞춰 같은 모양으로 찍는다 (따라 찍기·포토스팟 공통).
+    // 참고 사진을 자르지 않으므로 가로 사진이면 미리보기도 가로로 납작해진다.
     var frameAspect by remember { mutableStateOf<Float?>(null) }
     LaunchedEffect(activeReference) {
-        frameAspect = activeReference?.let { loadImageAspect(context, it) }?.takeIf { it <= 1f }
+        frameAspect = activeReference?.let { loadImageAspect(context, it) }
     }
 
     // 참고 사진이 바뀌거나 켜고 끄면 미리보기와 같은 비율로 잘라서 분석 모듈에 전달
@@ -362,11 +362,12 @@ fun CameraScreen(
                 .fillMaxWidth()
                 .weight(1f),
         ) {
-            // 사진 영역: 세로 참고 사진이 있으면 그 비율, 없으면 남는 공간 전부.
-            // 남는 위쪽은 상단 바 자리로 쓰이도록 아래에 붙인다.
+            // 사진 영역: 참고 사진이 있으면 그 비율, 없으면 남는 공간 전부.
+            // 세로 사진은 남는 위쪽이 상단 바 자리가 되도록 아래에 붙이고, 가로 사진은 가운데에 둔다.
+            val frameAlign = if ((frameAspect ?: 0f) > 1f) Alignment.Center else Alignment.BottomCenter
             Box(
                 modifier = Modifier
-                    .align(Alignment.BottomCenter)
+                    .align(frameAlign)
                     .then(frameAspect?.let { Modifier.aspectRatio(it) } ?: Modifier.fillMaxSize())
                     .onSizeChanged {
                         analyzer?.setViewport(it.width, it.height)
