@@ -87,7 +87,7 @@ class PhotoSpotRepository(context: Context) {
             if (snapshot == null) return@addSnapshotListener
             val remote = snapshot.documents.mapNotNull { doc ->
                 val name = doc.getString("name")?.takeIf(String::isNotBlank) ?: return@mapNotNull null
-                val url = doc.getString("imageUrl")?.takeIf { it.startsWith("https://") }
+                val url = doc.getString("imageUrl")?.takeIf(::isSharedPhotoAddress)
                 val uri = localImages.getString(doc.id, null)?.let(Uri::parse)
                     ?: legacySpots().firstOrNull { it.id == doc.id }?.referenceUri
                 val person = validPersonPosition(doc.getDouble("personX"), doc.getDouble("personY"), doc.getDouble("personSize"))
@@ -193,3 +193,17 @@ class PhotoSpotRepository(context: Context) {
         preferences.edit().putString("items", json.toString()).apply()
     }
 }
+
+/** 앱 안(assets/photospots)에 넣은 사진 주소의 앞부분. 이미지 라이브러리(Coil)가 그대로 읽는 형식이다. */
+const val BUNDLED_PHOTO_PREFIX = "file:///android_asset/photospots/"
+
+private val BUNDLED_PHOTO_NAME = Regex("[A-Za-z0-9_-]+\\.(jpg|jpeg|png|webp)")
+
+/** 앱 안 사진 주소면 assets/photospots 안의 파일 이름, 아니면 null. 다른 폴더로 빠져나가는 이름은 받지 않는다. */
+fun bundledPhotoName(url: String): String? {
+    if (!url.startsWith(BUNDLED_PHOTO_PREFIX)) return null
+    return url.removePrefix(BUNDLED_PHOTO_PREFIX).takeIf { BUNDLED_PHOTO_NAME.matches(it) }
+}
+
+/** 팀원 모두에게 보이는 포토스팟 사진 주소인지: HTTPS 주소이거나 앱 안에 넣은 사진 */
+fun isSharedPhotoAddress(url: String): Boolean = url.startsWith("https://") || bundledPhotoName(url) != null

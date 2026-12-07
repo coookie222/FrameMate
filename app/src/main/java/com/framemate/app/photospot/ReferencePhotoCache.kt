@@ -13,9 +13,11 @@ import javax.net.ssl.HttpsURLConnection
 
 /** Downloads an HTTPS-hosted photo (for example, a Firebase Storage download URL)
  * into the app cache and returns a content Uri that CameraScreen can display/analyze.
+ * 앱 안에 넣은 사진([BUNDLED_PHOTO_PREFIX])은 내려받지 않고 assets에서 복사한다.
  */
 suspend fun cacheReferencePhoto(context: Context, imageUrl: String): Uri? =
     withContext(Dispatchers.IO) {
+        bundledPhotoName(imageUrl)?.let { name -> return@withContext copyBundledPhoto(context, name) }
         val url = runCatching { URL(imageUrl) }.getOrNull() ?: return@withContext null
         if (url.protocol != "https") return@withContext null
 
@@ -69,6 +71,21 @@ suspend fun cacheReferencePhoto(context: Context, imageUrl: String): Uri? =
             connection.disconnect()
         }
     }
+
+/** assets/photospots/[name]을 캐시 폴더로 복사한다. 앱을 업데이트하면 사진이 바뀔 수 있어서 매번 새로 복사한다. */
+private fun copyBundledPhoto(context: Context, name: String): Uri? = runCatching {
+    val directory = File(context.cacheDir, "reference-photos").apply { mkdirs() }
+    val destination = File(directory, "bundled-$name")
+    val temporary = File(directory, "bundled-$name.tmp")
+    context.assets.open("photospots/$name").use { input ->
+        temporary.outputStream().use { output -> input.copyTo(output) }
+    }
+    if (!temporary.renameTo(destination)) {
+        temporary.delete()
+        return@runCatching null
+    }
+    contentUri(context, destination)
+}.getOrNull()
 
 private fun contentUri(context: Context, file: File): Uri? = runCatching {
     FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)

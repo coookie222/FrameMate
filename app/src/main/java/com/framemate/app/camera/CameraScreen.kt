@@ -60,6 +60,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.ui.graphics.Color
@@ -368,6 +369,8 @@ fun CameraScreen(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .then(frameAspect?.let { Modifier.aspectRatio(it) } ?: Modifier.fillMaxSize())
+                    // 사진 영역 밖으로 카메라 화면이 비치지 않게 자른다 (찍히는 사진 = 보이는 영역)
+                    .clipToBounds()
                     .onSizeChanged {
                         analyzer?.setViewport(it.width, it.height)
                         if (it.width > 0 && it.height > 0) viewAspect = it.width.toFloat() / it.height
@@ -376,6 +379,8 @@ fun CameraScreen(
                 AndroidView(
                     factory = { ctx ->
                         PreviewView(ctx).apply {
+                            // SurfaceView는 위 clipToBounds로 잘리지 않아 사진 영역 밖까지 비친다. TextureView 방식으로 그린다.
+                            implementationMode = PreviewView.ImplementationMode.COMPATIBLE
                             scaleType = PreviewView.ScaleType.FILL_CENTER
                             this.controller = controller
                         }
