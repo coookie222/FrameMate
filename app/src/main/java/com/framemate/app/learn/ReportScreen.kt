@@ -9,6 +9,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -41,6 +42,9 @@ import com.framemate.app.R
 import com.framemate.app.data.PracticeRecord
 import com.framemate.app.data.RecordedCheck
 import com.framemate.app.home.PhotoThumbnail
+import com.framemate.app.camera.CAMERA_ASPECT_RATIO
+import com.framemate.app.result.readPhotoAspect
+import android.net.Uri
 import com.framemate.app.ui.components.BarIconButton
 import com.framemate.app.ui.components.DarkChip
 import com.framemate.app.ui.components.FmTopBar
@@ -88,19 +92,26 @@ fun ReportScreen(
                 .verticalScroll(rememberScrollState())
                 .padding(start = 20.dp, end = 20.dp, top = 4.dp),
         ) {
+            // 찍은 사진을 자르지 않고 원래 비율 그대로 보여 준다 (세로 사진은 높이 420dp까지, 가운데 정렬)
+            val photoAspect = remember(record.photoPath) {
+                record.photoPath?.let { readPhotoAspect(context, Uri.fromFile(File(it))) } ?: CAMERA_ASPECT_RATIO
+            }
             Box(
                 Modifier
                     .fillMaxWidth()
-                    .height(210.dp),
+                    .heightIn(max = 420.dp),
+                contentAlignment = Alignment.Center,
             ) {
-                PhotoThumbnail(record.photoPath, Modifier.fillMaxSize())
-                DarkChip(
-                    Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(end = 14.dp, bottom = 12.dp)
-                        .height(28.dp),
-                ) {
-                    Text("${record.goal.label} · ${relativeTime(record.createdAt)}", style = FmType.Chip.copy(color = FmColors.OnDark))
+                Box(Modifier.aspectRatio(photoAspect)) {
+                    PhotoThumbnail(record.photoPath, Modifier.fillMaxSize())
+                    DarkChip(
+                        Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(end = 14.dp, bottom = 12.dp)
+                            .height(28.dp),
+                    ) {
+                        Text("${record.goal.label} · ${relativeTime(record.createdAt)}", style = FmType.Chip.copy(color = FmColors.OnDark))
+                    }
                 }
             }
 
