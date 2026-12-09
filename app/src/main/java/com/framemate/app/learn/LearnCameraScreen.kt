@@ -105,8 +105,14 @@ fun LearnCameraScreen(
     val lifecycleOwner = LocalLifecycleOwner.current
 
     var goal by rememberSaveable { mutableStateOf(initialGoal) }
-    // 풍경 + 인물 사진 비율: 3:4(기본) ↔ 2:3, 오른쪽 위 칩으로 바꾼다
+    // 사진 비율 3:4 ↔ 2:3 (오른쪽 위 칩). 인물 중심은 2:3, 풍경 + 인물은 3:4가 기본. 삼분할은 2:3 고정
+    var portraitWide by rememberSaveable { mutableStateOf(false) }
     var sceneryWide by rememberSaveable { mutableStateOf(true) }
+    val wide = when (goal) {
+        LearningGoal.PORTRAIT -> portraitWide
+        LearningGoal.SCENERY -> sceneryWide
+        LearningGoal.THIRDS -> false
+    }
 
     // ── 카메라 권한 ──
     fun hasPermission() = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
@@ -163,13 +169,19 @@ fun LearnCameraScreen(
     // 상단 바(닫기·점수·플래시)가 미리보기 위를 덮는 높이. 머리 위 여백은 이 아래부터 잰다.
     val topBarHeight = 56.dp
     val topBarPx = with(LocalDensity.current) { topBarHeight.roundToPx() }
+    // 3:4처럼 사진 영역이 미리보기 칸보다 작으면 위쪽이 비어서 상단 바가 사진을 덜 가린다. 실제로 가리는 높이만 뺀다
+    var areaHeight by remember { mutableStateOf(0) }
+    val coveredPx = if (areaHeight > 0 && viewport.height > 0)
+        (topBarPx - (areaHeight - viewport.height)).coerceIn(0, topBarPx) else topBarPx
+    val coveredDp = with(LocalDensity.current) { coveredPx.toDp() }
+    LaunchedEffect(session, coveredPx) { session?.setTopInset(coveredPx) }
     DisposableEffect(lifecycleOwner, analyzer, granted, resumed) {
         if (!granted || !resumed) return@DisposableEffect onDispose { }
         val executor = Executors.newSingleThreadExecutor()
         val binding = LearningAnalysisSession(analyzer, currentGoal, ContextCompat.getMainExecutor(context)) {
             frame = it
         }
-        binding.setTopInset(topBarPx)
+        binding.setTopInset(coveredPx)
         binding.setViewport(viewport.width, viewport.height)
         session = binding
         controller.setImageAnalysisAnalyzer(executor, binding)
@@ -216,15 +228,12 @@ fun LearnCameraScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
+                .onSizeChanged { areaHeight = it.height }
                 .background(Brush.verticalGradient(listOf(Color(0xFF4A5862), Color(0xFF737A70), Color(0xFF4F4A3E)))),
         ) {
             if (granted) {
-                // 풍경 + 인물은 고른 비율(3:4 또는 2:3)로 찍는다. 다른 목표는 지금처럼 남는 공간 전부 (기준을 2:3에서 잼)
-                val frameAspect = when {
-                    goal != LearningGoal.SCENERY -> null
-                    sceneryWide -> SCENERY_ASPECT
-                    else -> PORTRAIT_ASPECT
-                }
+                // 3:4를 고르면 그 비율로, 2:3이면 지금처럼 남는 공간 전부(약 2:3)로 찍는다. 남는 위쪽은 상단 바 자리
+                val frameAspect = if (wide) WIDE_PHOTO_ASPECT else null
                 Box(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
@@ -245,14 +254,16 @@ fun LearnCameraScreen(
                             session?.setViewport(it.width, it.height)
                         },
                     )
-                    LearnOverlay(goal, coaching, subject, showGrid, measureTop = topBarHeight)
+                    LearnOverlay(goal, coaching, subject, showGrid, measureTop = coveredDp)
                 }
             }
 
-            // 풍경 + 인물: 사진 비율 바꾸기 (누를 때마다 3:4 ↔ 2:3)
-            if (granted && goal == LearningGoal.SCENERY) {
+            // 사진 비율 바꾸기 (누를 때마다 3:4 ↔ 2:3). 인물 중심·풍경 + 인물에서만
+            if (granted && goal != LearningGoal.THIRDS) {
                 Box(Modifier.align(Alignment.TopEnd).padding(top = 60.dp, end = 12.dp)) {
-                    ToggleChip(if (sceneryWide) "3:4" else "2:3", on = true) { sceneryWide = !sceneryWide }
+                    ToggleChip(if (wide) "3:4" else "2:3", on = true) {
+                        if (goal == LearningGoal.PORTRAIT) portraitWide = !portraitWide else sceneryWide = !sceneryWide
+                    }
                 }
             }
 
@@ -441,8 +452,7 @@ private fun capturePhoto(
     )
 }
 
-/** 풍경 + 인물 목표의 사진 비율 (너비/높이). 기본 3:4, 칩으로 2:3 선택 */
-const val SCENERY_ASPECT = 3f / 4f
-const val PORTRAIT_ASPECT = 2f / 3f
+/** 학습 카메라에서 칩으로 고르는 넓은 사진 비율 (세로 3:4, 너비/높이) */
+const val WIDE_PHOTO_ASPECT = 3f / 4f
 
 const val LEARNING_PHOTO_DIR = "learning"
