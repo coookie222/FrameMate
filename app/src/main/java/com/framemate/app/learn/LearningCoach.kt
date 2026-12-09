@@ -28,7 +28,7 @@ enum class LearningGoal(
         label = "풍경 + 인물",
         tabLabel = "풍경+인물",
         description = "장소가 함께 기억되는 사진. 배경이 넉넉하게.",
-        kinds = listOf(CheckKind.SCENE_RATIO, CheckKind.LEVEL),
+        kinds = listOf(CheckKind.SCENE_RATIO, CheckKind.GROUND, CheckKind.LEVEL),
     ),
     THIRDS(
         label = "삼분할 구도",
@@ -54,6 +54,8 @@ enum class CheckKind(val chip: String, val reportLabel: String) {
     TILT("휴대폰 기울기", "휴대폰 기울기"),
     /** 풍경 + 인물: 휴대폰 좌우 수평. 풍경은 조금만 기울어도 티가 난다 */
     LEVEL("수평", "수평"),
+    /** 풍경 + 인물: 발 아래 빈 공간. 다리가 잘리는 건 괜찮고, 발 아래가 길게 비면 안 된다 */
+    GROUND("발밑 여백", "발밑 여백"),
 }
 
 /**
@@ -139,6 +141,9 @@ object Thresholds {
 
     /** 풍경 + 인물: 휴대폰 좌우 기울기 허용치(도). 여행지 모드 수평 기준(TravelScorer.ROLL_TOLERANCE)과 같다 */
     const val LEVEL_MAX_DEG = 2f
+
+    /** 풍경 + 인물: 발이 보일 때 발 아래 빈 공간 최대치(화면 높이 대비). 전신 기준(발 96% 이상)보다 조금 넉넉하게 */
+    const val SCENE_GROUND_MAX = 0.08f
 }
 
 object LearningCoach {
@@ -175,7 +180,8 @@ object LearningCoach {
             )
             LearningGoal.SCENERY -> build(
                 // 인물 비율은 그대로, 풍경이 반듯하게 담기도록 수평을 함께 본다
-                checks = listOfNotNull(sceneRatio(s, 0.7f), level(rollDegrees, 0.3f)),
+                // 상반신이나 다리가 잘린 사진은 괜찮고, 발이 보이면 발 아래가 길게 비지 않았는지 본다
+                checks = listOfNotNull(sceneRatio(s, 0.5f), ground(s, 0.25f), level(rollDegrees, 0.25f)),
                 successTitle = "배경과 인물이 잘 어울려요",
                 successBody = "이대로 셔터를 눌러 보세요. 장소가 함께 기억되는 사진이 돼요.",
             )
@@ -251,6 +257,17 @@ object LearningCoach {
             else "휴대폰 각도가 좋아요" to ""
         return check(CheckKind.TILT, v, 0f..max, weight, saturate = 20f, headline, advice,
             display = "${v.roundToInt()}°", target = "${max.roundToInt()}° 이하", barScale = 45f, ideal = 0f)
+    }
+
+    /** 풍경 + 인물: 발 아래 빈 공간. 발이 안 보이면(상반신, 다리 잘림) 항목을 빼서 통과시킨다 */
+    private fun ground(s: SubjectBox, weight: Float): CheckResult? {
+        val feet = s.feetY ?: return null
+        val v = (1f - feet).coerceAtLeast(0f)
+        val max = Thresholds.SCENE_GROUND_MAX
+        val (headline, advice) = if (v > max) "발 아래가 너무 비어요" to "카메라를 살짝 들어서\n발을 화면 아래 끝에 가깝게 맞춰 보세요."
+            else "발밑 여백이 좋아요" to ""
+        return check(CheckKind.GROUND, v, 0f..max, weight, saturate = 0.15f, headline, advice,
+            display = pct(v), target = "${pct(max)} 이하", barScale = 0.3f, ideal = 0f)
     }
 
     /** 풍경 + 인물: 휴대폰 좌우 수평. 센서 값이 없으면 항목을 빼고 인물 비율만 본다 */

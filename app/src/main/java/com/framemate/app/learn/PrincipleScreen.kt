@@ -169,6 +169,17 @@ private fun principleOf(kind: CheckKind): Principle = when (kind) {
             "전신 사진에서 눈이 이 선이나 조금 아래에 오면, 머리 위가 넉넉하면서도 시선이 얼굴로 모여요.",
         criterion = "화면 높이의 35–52%",
     )
+    CheckKind.GROUND -> Principle(
+        goal = LearningGoal.SCENERY,
+        title = "발 아래를\n길게 비우지 않기",
+        panels = listOf(
+            Panel(R.drawable.ill_headroom_wide, "발 아래가 빔", "인물이 떠 보여요", top = 62.dp, faded = true),
+            Panel(R.drawable.ill_headroom_good, "아래 끝에 가까움", "인물이 땅을 딛고 서 있어요", good = true, top = 16.dp),
+        ),
+        body = "풍경과 함께 찍을 때는 상반신만 담거나 다리가 조금 잘려도 괜찮아요. " +
+            "하지만 발이 보이는데 그 아래가 길게 비면 인물이 떠 보이고 화면 아래가 허전해져요.",
+        criterion = "발이 보이면 발 아래 여백 8% 이하",
+    )
     CheckKind.LEVEL -> Principle(
         goal = LearningGoal.SCENERY,
         title = "풍경 사진은\n수평부터",

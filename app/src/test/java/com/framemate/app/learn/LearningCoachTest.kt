@@ -181,6 +181,21 @@ class LearningCoachTest {
     }
 
     @Test
+    fun `풍경과 인물 - 발 아래가 길게 비면 안내, 다리가 잘리면 상관없다`() {
+        // 발이 보이고 발 아래가 17% 비어 있음
+        val floating = evaluated(LearningGoal.SCENERY, SubjectBox(0.45f, 0.55f, 0.55f, 0.83f, feetY = 0.83f))
+        assertEquals(CheckKind.GROUND, floating.primary?.kind)
+        assertFalse(floating.success)
+        // 발이 화면 아래 끝 가까이 (여백 3%)
+        val grounded = evaluated(LearningGoal.SCENERY, SubjectBox(0.45f, 0.67f, 0.55f, 0.97f, feetY = 0.97f))
+        assertTrue(grounded.success)
+        // 무릎까지만 보이고 발은 잘림 → 발밑 항목 없음
+        val cut = evaluated(LearningGoal.SCENERY, SubjectBox(0.45f, 0.70f, 0.55f, 0.99f, kneeY = 0.95f))
+        assertTrue(cut.checks.none { it.kind == CheckKind.GROUND })
+        assertTrue(cut.success)
+    }
+
+    @Test
     fun `풍경과 인물 - 수평 센서가 없으면 인물 비율만 본다`() {
         val result = evaluated(LearningGoal.SCENERY, SubjectBox(0.45f, 0.55f, 0.55f, 0.83f))
         assertEquals(listOf(CheckKind.SCENE_RATIO), result.checks.map { it.kind })
