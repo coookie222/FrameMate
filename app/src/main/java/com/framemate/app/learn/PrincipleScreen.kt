@@ -28,6 +28,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -62,6 +63,8 @@ private data class Panel(
     /** 잘못된 예시를 흐리게 (같은 그림을 재사용할 때) */
     val faded: Boolean = false,
     val grid: Boolean = false,
+    /** 그림을 기울여 보여 줄 각도(도). 수평 예시에 쓴다 */
+    val rotation: Float = 0f,
 )
 
 private data class Principle(
@@ -165,6 +168,17 @@ private fun principleOf(kind: CheckKind): Principle = when (kind) {
         body = "격자의 위쪽 가로선은 사람이 사진을 볼 때 먼저 눈이 가는 자리예요. " +
             "전신 사진에서 눈이 이 선이나 조금 아래에 오면, 머리 위가 넉넉하면서도 시선이 얼굴로 모여요.",
         criterion = "화면 높이의 35–52%",
+    )
+    CheckKind.LEVEL -> Principle(
+        goal = LearningGoal.SCENERY,
+        title = "풍경 사진은\n수평부터",
+        panels = listOf(
+            Panel(R.drawable.ill_headroom_wide, "기울어짐", "풍경이 쏟아질 것 같아요", top = 62.dp, faded = true, grid = true, rotation = 8f),
+            Panel(R.drawable.ill_headroom_wide, "수평", "장소가 반듯하고 편안해 보여요", good = true, top = 62.dp, grid = true),
+        ),
+        body = "풍경이 함께 담기는 사진은 지평선이나 건물 선이 화면에 길게 들어와서, 휴대폰이 조금만 기울어도 " +
+            "사진 전체가 기울어 보여요. 수평을 먼저 맞추면 장소가 반듯하게 담겨요.",
+        criterion = "좌우 기울기 2° 이하",
     )
     CheckKind.TILT -> Principle(
         goal = LearningGoal.PORTRAIT,
@@ -300,6 +314,7 @@ private fun PanelView(panel: Panel, modifier: Modifier) {
                 contentDescription = null,
                 modifier = Modifier
                     .fractionOffset(x = panel.centerX, dx = -imageWidth / 2, dy = panel.top)
+                    .rotate(panel.rotation)
                     .alpha(if (panel.faded) 0.25f else 1f),
             )
         }

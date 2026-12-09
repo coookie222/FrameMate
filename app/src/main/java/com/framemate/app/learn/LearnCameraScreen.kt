@@ -21,6 +21,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -44,6 +45,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
@@ -63,6 +65,7 @@ import com.framemate.app.R
 import com.framemate.app.analysis.CompositionAnalyzer
 import com.framemate.app.camera.CameraScoreBadge
 import com.framemate.app.camera.CoachingCard
+import com.framemate.app.camera.ToggleChip
 import com.framemate.app.camera.rememberHeldCoaching
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
@@ -102,6 +105,8 @@ fun LearnCameraScreen(
     val lifecycleOwner = LocalLifecycleOwner.current
 
     var goal by rememberSaveable { mutableStateOf(initialGoal) }
+    // 풍경 + 인물 사진 비율: 3:4(기본) ↔ 2:3, 오른쪽 위 칩으로 바꾼다
+    var sceneryWide by rememberSaveable { mutableStateOf(true) }
 
     // ── 카메라 권한 ──
     fun hasPermission() = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
@@ -187,8 +192,8 @@ fun LearnCameraScreen(
             executor.shutdown()
         }
     }
-    // 전신 사진에서 휴대폰을 아래로 숙여 찍는지 보기 위한 앞뒤 기울기 (#38)
-    DeviceRollEffect(onRoll = {}, onPitch = { session?.setPitch(it) })
+    // 전신 사진에서 휴대폰을 아래로 숙여 찍는지 보기 위한 앞뒤 기울기 (#38), 풍경 + 인물의 좌우 수평
+    DeviceRollEffect(onRoll = { session?.setRoll(it) }, onPitch = { session?.setPitch(it) })
     LaunchedEffect(session) {
         while (isActive && session != null) {
             delay(250)
@@ -214,19 +219,41 @@ fun LearnCameraScreen(
                 .background(Brush.verticalGradient(listOf(Color(0xFF4A5862), Color(0xFF737A70), Color(0xFF4F4A3E)))),
         ) {
             if (granted) {
-                AndroidView(
-                    factory = { ctx ->
-                        PreviewView(ctx).apply {
-                            scaleType = PreviewView.ScaleType.FILL_CENTER
-                            this.controller = controller
-                        }
-                    },
-                    modifier = Modifier.fillMaxSize().onSizeChanged {
-                        viewport = it
-                        session?.setViewport(it.width, it.height)
-                    },
-                )
-                LearnOverlay(goal, coaching, subject, showGrid, measureTop = topBarHeight)
+                // 풍경 + 인물은 고른 비율(3:4 또는 2:3)로 찍는다. 다른 목표는 지금처럼 남는 공간 전부 (기준을 2:3에서 잼)
+                val frameAspect = when {
+                    goal != LearningGoal.SCENERY -> null
+                    sceneryWide -> SCENERY_ASPECT
+                    else -> PORTRAIT_ASPECT
+                }
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .then(frameAspect?.let { Modifier.aspectRatio(it) } ?: Modifier.fillMaxSize())
+                        .clipToBounds(),
+                ) {
+                    AndroidView(
+                        factory = { ctx ->
+                            PreviewView(ctx).apply {
+                                // 사진 영역 밖으로 비치지 않게 TextureView 방식 (따라 찍기 카메라와 같음, #49)
+                                implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+                                scaleType = PreviewView.ScaleType.FILL_CENTER
+                                this.controller = controller
+                            }
+                        },
+                        modifier = Modifier.fillMaxSize().onSizeChanged {
+                            viewport = it
+                            session?.setViewport(it.width, it.height)
+                        },
+                    )
+                    LearnOverlay(goal, coaching, subject, showGrid, measureTop = topBarHeight)
+                }
+            }
+
+            // 풍경 + 인물: 사진 비율 바꾸기 (누를 때마다 3:4 ↔ 2:3)
+            if (granted && goal == LearningGoal.SCENERY) {
+                Box(Modifier.align(Alignment.TopEnd).padding(top = 60.dp, end = 12.dp)) {
+                    ToggleChip(if (sceneryWide) "3:4" else "2:3", on = true) { sceneryWide = !sceneryWide }
+                }
             }
 
             // 상단 바: 닫기 · 구도 점수 · 플래시(또는 격자)
@@ -413,5 +440,9 @@ private fun capturePhoto(
         },
     )
 }
+
+/** 풍경 + 인물 목표의 사진 비율 (너비/높이). 기본 3:4, 칩으로 2:3 선택 */
+const val SCENERY_ASPECT = 3f / 4f
+const val PORTRAIT_ASPECT = 2f / 3f
 
 const val LEARNING_PHOTO_DIR = "learning"

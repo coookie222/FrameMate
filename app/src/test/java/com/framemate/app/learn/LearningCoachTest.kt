@@ -165,6 +165,28 @@ class LearningCoachTest {
     }
 
     @Test
+    fun `풍경과 인물 - 인물 비율이 맞아도 수평이 기울면 수평부터 안내`() {
+        val small = SubjectBox(0.45f, 0.55f, 0.55f, 0.83f)
+        val tilted = LearningCoach.evaluate(LearningGoal.SCENERY, small, rollDegrees = 6f) as Coaching.Evaluated
+        assertFalse(tilted.success)
+        assertTrue(tilted.score <= 84)
+        assertEquals(CheckKind.LEVEL, tilted.primary?.kind)
+        assertTrue(tilted.primary!!.advice.contains("오른쪽"))
+        val left = LearningCoach.evaluate(LearningGoal.SCENERY, small, rollDegrees = -6f) as Coaching.Evaluated
+        assertTrue(left.primary!!.advice.contains("왼쪽"))
+        // 2° 이내면 통과, 인물 비율 항목은 그대로 남아 있다
+        val level = LearningCoach.evaluate(LearningGoal.SCENERY, small, rollDegrees = 1.5f) as Coaching.Evaluated
+        assertTrue(level.success)
+        assertEquals(listOf(CheckKind.SCENE_RATIO, CheckKind.LEVEL), level.checks.map { it.kind })
+    }
+
+    @Test
+    fun `풍경과 인물 - 수평 센서가 없으면 인물 비율만 본다`() {
+        val result = evaluated(LearningGoal.SCENERY, SubjectBox(0.45f, 0.55f, 0.55f, 0.83f))
+        assertEquals(listOf(CheckKind.SCENE_RATIO), result.checks.map { it.kind })
+    }
+
+    @Test
     fun `삼분할 - 오른쪽 선 위에 있으면 성공 문구에 오른쪽 선과 왼쪽 빈 공간`() {
         val result = evaluated(LearningGoal.THIRDS, SubjectBox(0.60f, 0.30f, 0.733f, 0.71f))
         assertTrue(result.success)

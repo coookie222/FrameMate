@@ -104,6 +104,11 @@ object LearnCardWriter {
                 title = "휴대폰을 세우고 허리 높이에서 찍어 보세요",
                 detail = "아래로 ${v.roundToInt()}° 숙였어요",
             )
+            // 방향(왼쪽/오른쪽)은 LearningCoach가 advice에 넣어 둔다 (value는 기울기 크기만)
+            CheckKind.LEVEL -> Card(
+                title = c.advice.replace("\n", " "),
+                detail = "수평이 ${v.roundToInt()}° 기울었어요",
+            )
             CheckKind.HIP_LINE -> Card(
                 title = if (v > Thresholds.FULL_HIP.endInclusive) "휴대폰을 허리 높이로 낮춰 찍어 보세요"
                         else "휴대폰을 조금 올려 허리 높이에서 찍어 보세요",

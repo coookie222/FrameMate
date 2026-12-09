@@ -33,6 +33,7 @@ internal class LearningAnalysisSession(
     private var topInsetPx = 0
     // 휴대폰을 앞뒤로 숙인 각도 (카메라가 아래를 보면 +). 센서가 없으면 null
     @Volatile private var pitchDegrees: Float? = null
+    @Volatile private var rollDegrees: Float? = null
     private var transform: FloatArray? = null
     private val stabilizer = CoachingStabilizer()
     private var latest = LearningFrame()
@@ -69,7 +70,7 @@ internal class LearningAnalysisSession(
         }
         val now = clock()
         val topInset = if (viewport.second > 0) topInsetPx.toFloat() / viewport.second else 0f
-        val coaching = stabilizer.update(LearningCoach.evaluate(goal, subject, topInset, pitchDegrees), now)
+        val coaching = stabilizer.update(LearningCoach.evaluate(goal, subject, topInset, pitchDegrees, rollDegrees), now)
         val hint = if (subject == null) result.tips.firstOrNull()?.message else null
         latest = LearningFrame(subject, coaching, hint)
         lastResultAt = completedAt
@@ -109,6 +110,11 @@ internal class LearningAnalysisSession(
     /** 휴대폰을 앞뒤로 숙인 각도. 전신 사진에서 위에서 내려다보고 찍는지 판단하는 데 쓴다 (#38) */
     fun setPitch(degrees: Float?) {
         pitchDegrees = degrees?.takeIf { it.isFinite() }
+    }
+
+    /** 휴대폰 좌우 기울기. 풍경 + 인물에서 수평 판단에 쓴다 */
+    fun setRoll(degrees: Float?) {
+        rollDegrees = degrees?.takeIf { it.isFinite() }
     }
 
     fun setViewport(width: Int, height: Int) = synchronized(lock) {

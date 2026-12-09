@@ -28,7 +28,7 @@ enum class LearningGoal(
         label = "풍경 + 인물",
         tabLabel = "풍경+인물",
         description = "장소가 함께 기억되는 사진. 배경이 넉넉하게.",
-        kinds = listOf(CheckKind.SCENE_RATIO),
+        kinds = listOf(CheckKind.SCENE_RATIO, CheckKind.LEVEL),
     ),
     THIRDS(
         label = "삼분할 구도",
@@ -52,6 +52,8 @@ enum class CheckKind(val chip: String, val reportLabel: String) {
     EYE_LINE("눈 높이", "눈 높이"),
     HIP_LINE("허리 높이", "허리 높이"),
     TILT("휴대폰 기울기", "휴대폰 기울기"),
+    /** 풍경 + 인물: 휴대폰 좌우 수평. 풍경은 조금만 기울어도 티가 난다 */
+    LEVEL("수평", "수평"),
 }
 
 /**
@@ -134,6 +136,9 @@ object Thresholds {
     val FULL_HIP = 0.60f..0.70f
     /** 휴대폰을 아래로 이만큼(도) 넘게 숙이면 위에서 내려다본 사진이 된다. 실기기로 조정 */
     const val TILT_MAX_DEG = 15f
+
+    /** 풍경 + 인물: 휴대폰 좌우 기울기 허용치(도). 여행지 모드 수평 기준(TravelScorer.ROLL_TOLERANCE)과 같다 */
+    const val LEVEL_MAX_DEG = 2f
 }
 
 object LearningCoach {
@@ -142,7 +147,14 @@ object LearningCoach {
      * @param topInset 미리보기 위쪽에서 상단 바에 가려지는 높이 (0~1, 미리보기 높이 대비).
      *   머리 위 여백은 이 아래, 실제로 보이는 영역 기준으로 잰다.
      */
-    fun evaluate(goal: LearningGoal, subject: SubjectBox?, topInset: Float = 0f, pitchDegrees: Float? = null): Coaching {
+    fun evaluate(
+        goal: LearningGoal,
+        subject: SubjectBox?,
+        topInset: Float = 0f,
+        pitchDegrees: Float? = null,
+        /** 휴대폰 좌우 기울기(도, + 이면 오른쪽이 내려감). 풍경 + 인물에서 수평 판단에 쓴다 */
+        rollDegrees: Float? = null,
+    ): Coaching {
         if (subject == null || listOf(subject.left, subject.top, subject.right, subject.bottom, subject.headroom)
                 .any { !it.isFinite() } || subject.right <= subject.left || subject.height <= 0f)
             return Coaching.Searching
@@ -162,7 +174,8 @@ object LearningCoach {
                 successBody = "이대로 셔터를 눌러 보세요.",
             )
             LearningGoal.SCENERY -> build(
-                checks = listOf(sceneRatio(s, 1f)),
+                // 인물 비율은 그대로, 풍경이 반듯하게 담기도록 수평을 함께 본다
+                checks = listOfNotNull(sceneRatio(s, 0.7f), level(rollDegrees, 0.3f)),
                 successTitle = "배경과 인물이 잘 어울려요",
                 successBody = "이대로 셔터를 눌러 보세요. 장소가 함께 기억되는 사진이 돼요.",
             )
@@ -238,6 +251,18 @@ object LearningCoach {
             else "휴대폰 각도가 좋아요" to ""
         return check(CheckKind.TILT, v, 0f..max, weight, saturate = 20f, headline, advice,
             display = "${v.roundToInt()}°", target = "${max.roundToInt()}° 이하", barScale = 45f, ideal = 0f)
+    }
+
+    /** 풍경 + 인물: 휴대폰 좌우 수평. 센서 값이 없으면 항목을 빼고 인물 비율만 본다 */
+    private fun level(roll: Float?, weight: Float): CheckResult? {
+        val r = roll?.takeIf { it.isFinite() } ?: return null
+        val v = abs(r)
+        val max = Thresholds.LEVEL_MAX_DEG
+        val side = if (r > 0) "오른쪽" else "왼쪽"
+        val (headline, advice) = if (v > max) "수평이 기울었어요" to "휴대폰 ${side}을 살짝 올려\n수평을 맞춰 보세요."
+            else "수평이 잘 맞아요" to ""
+        return check(CheckKind.LEVEL, v, 0f..max, weight, saturate = 6f, headline, advice,
+            display = "${v.roundToInt()}°", target = "${max.roundToInt()}° 이하", barScale = 10f, ideal = 0f)
     }
 
     /** 전신: 허리(골반) 높이. 아래쪽 가로선보다 많이 아래면 위에서 내려다본 사진처럼 다리가 짧아 보인다 */
