@@ -120,9 +120,9 @@ private fun principleOf(kind: CheckKind): Principle = when (kind) {
             Panel(R.drawable.ill_headroom_tight, "인물이 너무 큼", "장소가 안 보여요", top = (-10).dp),
             Panel(R.drawable.ill_headroom_wide, "적당함", "장소와 인물이 함께 보여요", good = true, top = 62.dp),
         ),
-        body = "여행 사진은 어디에서 찍었는지가 함께 기억돼야 해요. 인물이 화면의 4분의 1 정도만 차지하면 " +
+        body = "여행 사진은 어디에서 찍었는지가 함께 기억돼야 해요. 인물이 화면 높이의 3분의 1 정도를 차지하면 " +
             "배경이 넉넉하게 남아 장소의 분위기가 살아나요.",
-        criterion = "화면 높이의 20–35%",
+        criterion = "화면 높이의 30–45%",
     )
     CheckKind.THIRDS_LINE -> Principle(
         goal = LearningGoal.THIRDS,

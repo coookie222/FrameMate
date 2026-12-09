@@ -122,7 +122,8 @@ object Thresholds {
     val PORTRAIT_SIZE = 0.45f..0.60f
     const val PORTRAIT_CENTER_TOLERANCE = 0.08f
     val HEADROOM = 0.12f..0.30f
-    val SCENE_RATIO = 0.20f..0.35f
+    /** 풍경 + 인물: 인물 높이 비율. 20–35%는 실기기에서 인물이 너무 작아 30–45%로 키움 (인물 중심 45–60%보다는 작게) */
+    val SCENE_RATIO = 0.30f..0.45f
     const val THIRDS_TOLERANCE = 0.04f
     /** 확장 기능(시선 방향 여유)용. 현재 삼분할 평가에서는 쓰지 않는다. */
     const val LEAD_ROOM_MIN = 1.5f
