@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- FrameMate "F." logo (Figma: FrameMate Logo). 1024 icon mapped into a 108dp adaptive canvas. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="1536"
+    android:viewportHeight="1536">
+    <!-- F · fg -->
+    <path
+        android:fillColor="#161616"
+        android:pathData="M563,496H943V636H703V708H863V828H703V1040H563Z" />
+    <!-- Dot · focus -->
+    <path
+        android:fillColor="#FFD43B"
+        android:pathData="M898,965m-75,0a75,75 0,1 1,150 0a75,75 0,1 1,-150 0" />
+</vector>
