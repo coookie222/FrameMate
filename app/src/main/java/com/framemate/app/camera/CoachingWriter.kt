@@ -31,8 +31,8 @@ data class Coaching(
  * - 촬영자 행동: "인물이 오른쪽에 오도록" 대신 "카메라를 왼쪽으로 돌려 보세요"
  * - 체크리스트: 위치 / 크기 / 머리 위 여백 / 자세 상태를 한 번에
  *
- * 판단 기준(0.045, 자세 0.1)과 우선순위(좌우 → 상하 → 크기 → 머리 위 여백 → 자세)는
- * 분석 모듈 [com.framemate.app.analysis.CompositionScorer]와 같게 맞췄다.
+ * 판단 기준(0.045, 자세 0.1)은 분석 모듈 [com.framemate.app.analysis.CompositionScorer]와 같다.
+ * 우선순위는 크기 → 좌우 → 상하 → 머리 위 여백 → 자세. 다가가거나 물러나면 위치가 같이 바뀌어서 크기를 먼저 맞춘다.
  */
 object CoachingWriter {
 
@@ -76,15 +76,26 @@ object CoachingWriter {
         val poseOk = positionOnly || shapeError <= POSE_TOLERANCE
 
         val checks = buildList {
+            if (!positionOnly) add(CheckItem("크기", sizeOk))
             add(CheckItem(if (goal == ShootingGoal.THIRDS) "삼분할선" else "위치", xOk && yOk))
             if (!positionOnly) {
-                add(CheckItem("크기", sizeOk))
                 add(CheckItem("머리 위 여백", headroomOk))
                 add(CheckItem("자세", poseOk))
             }
         }
 
+        // 크기를 먼저 맞춘다: 다가가거나 물러나면 위치도 같이 바뀌므로, 위치는 크기가 맞은 뒤에 안내
         val coaching = when {
+            !sizeOk && sizeRatio < 0.9f -> Coaching(
+                title = "${steps(sizeRatio)} 다가가 보세요",
+                detail = "인물이 목표보다 ${pct(1 - sizeRatio)} 작게 보여요",
+                direction = Direction.CLOSER,
+            )
+            !sizeOk -> Coaching(
+                title = "${steps(1 / sizeRatio)} 뒤로 물러나 보세요",
+                detail = "인물이 목표보다 ${pct(sizeRatio - 1)} 크게 보여요",
+                direction = Direction.FARTHER,
+            )
             !xOk && abs(dx) >= abs(dy) -> {
                 // 인물을 화면 오른쪽으로 보내려면 카메라는 왼쪽으로 돌린다
                 val camLeft = dx > 0
@@ -108,16 +119,6 @@ object CoachingWriter {
                     direction = if (camUp) Direction.UP else Direction.DOWN,
                 )
             }
-            !sizeOk && sizeRatio < 0.9f -> Coaching(
-                title = "${steps(sizeRatio)} 다가가 보세요",
-                detail = "인물이 목표보다 ${pct(1 - sizeRatio)} 작게 보여요",
-                direction = Direction.CLOSER,
-            )
-            !sizeOk -> Coaching(
-                title = "${steps(1 / sizeRatio)} 뒤로 물러나 보세요",
-                detail = "인물이 목표보다 ${pct(sizeRatio - 1)} 크게 보여요",
-                direction = Direction.FARTHER,
-            )
             !headroomOk -> {
                 val tooMuch = headroomDiff > 0
                 Coaching(

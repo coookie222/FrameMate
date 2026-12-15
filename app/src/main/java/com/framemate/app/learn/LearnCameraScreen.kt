@@ -70,6 +70,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import com.framemate.app.data.PracticeRecord
 import com.framemate.app.home.PhotoThumbnail
+import com.framemate.app.travel.DeviceRollEffect
 import com.framemate.app.ui.components.BarIconButton
 import com.framemate.app.ui.theme.FmColors
 import com.framemate.app.ui.theme.FmShape
@@ -186,6 +187,8 @@ fun LearnCameraScreen(
             executor.shutdown()
         }
     }
+    // 전신 사진에서 휴대폰을 아래로 숙여 찍는지 보기 위한 앞뒤 기울기 (#38)
+    DeviceRollEffect(onRoll = {}, onPitch = { session?.setPitch(it) })
     LaunchedEffect(session) {
         while (isActive && session != null) {
             delay(250)

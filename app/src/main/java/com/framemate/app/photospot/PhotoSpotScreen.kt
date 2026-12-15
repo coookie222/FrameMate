@@ -294,7 +294,7 @@ private fun PhotoSpotEditor(
     var personSizeText by remember(existing?.id) { mutableStateOf(existing?.personSize?.let(::formatRatio).orEmpty()) }
     val coordinates = parseCoordinates(latText, lngText)
     val person = parsePersonPosition(personXText, personYText, personSizeText)
-    val validUrl = imageUrl.isBlank() || (imageUrl.startsWith("https://") &&
+    val validUrl = imageUrl.isBlank() || bundledPhotoName(imageUrl.trim()) != null || (imageUrl.startsWith("https://") &&
         android.util.Patterns.WEB_URL.matcher(imageUrl).matches())
     val pickImage = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) {

@@ -29,6 +29,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -59,6 +60,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.ui.graphics.Color
@@ -85,6 +87,7 @@ import com.framemate.app.analysis.ShootingGoal
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.ensureActive
 import kotlin.coroutines.coroutineContext
+import com.framemate.app.analysis.loadImageAspect
 import com.framemate.app.analysis.loadReferenceBitmap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -214,6 +217,13 @@ fun CameraScreen(
     // 새 사진을 고르면 다시 켜진다.
     var referenceOn by rememberSaveable(referenceUri) { mutableStateOf(true) }
     val activeReference = referenceUri?.takeIf { referenceOn }
+
+    // 따라 찍기: 세로 참고 사진이면 미리보기(= 찍히는 사진)를 참고 사진 비율에 맞춰 같은 모양으로 찍는다.
+    // 가로 사진은 미리보기가 너무 납작해지므로 지금처럼 화면 비율로 가운데를 자른다.
+    var frameAspect by remember { mutableStateOf<Float?>(null) }
+    LaunchedEffect(activeReference) {
+        frameAspect = activeReference?.let { loadImageAspect(context, it) }?.takeIf { it <= 1f }
+    }
 
     // 참고 사진이 바뀌거나 켜고 끄면 미리보기와 같은 비율로 잘라서 분석 모듈에 전달
     LaunchedEffect(activeReference, analyzer, viewAspect) {
@@ -351,50 +361,62 @@ fun CameraScreen(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f)
-                .onSizeChanged {
-                    analyzer?.setViewport(it.width, it.height)
-                    if (it.width > 0 && it.height > 0) viewAspect = it.width.toFloat() / it.height
-                },
+                .weight(1f),
         ) {
-            AndroidView(
-                factory = { ctx ->
-                    PreviewView(ctx).apply {
-                        scaleType = PreviewView.ScaleType.FILL_CENTER
-                        this.controller = controller
+            // 사진 영역: 세로 참고 사진이 있으면 그 비율, 없으면 남는 공간 전부.
+            // 남는 위쪽은 상단 바 자리로 쓰이도록 아래에 붙인다.
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .then(frameAspect?.let { Modifier.aspectRatio(it) } ?: Modifier.fillMaxSize())
+                    // 사진 영역 밖으로 카메라 화면이 비치지 않게 자른다 (찍히는 사진 = 보이는 영역)
+                    .clipToBounds()
+                    .onSizeChanged {
+                        analyzer?.setViewport(it.width, it.height)
+                        if (it.width > 0 && it.height > 0) viewAspect = it.width.toFloat() / it.height
+                    },
+            ) {
+                AndroidView(
+                    factory = { ctx ->
+                        PreviewView(ctx).apply {
+                            // SurfaceView는 위 clipToBounds로 잘리지 않아 사진 영역 밖까지 비친다. TextureView 방식으로 그린다.
+                            implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+                            scaleType = PreviewView.ScaleType.FILL_CENTER
+                            this.controller = controller
+                        }
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                )
+
+                if (activeReference != null && overlayVisible) {
+                    val outline = outlineBitmap
+                    if (overlayStyle == OverlayStyle.OUTLINE && outline != null) {
+                        // 윤곽선 모드: 흰 선만 겹쳐서 실제 카메라 화면이 또렷하게 보임
+                        Image(
+                            bitmap = outline.asImageBitmap(),
+                            contentDescription = "참고 사진 윤곽선",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .alpha(overlayAlpha),
+                        )
+                    } else if (overlayStyle != OverlayStyle.OUTLINE) {
+                        // 흑백: 색이 섞여 탁해지지 않게 / 원본: 사진 그대로
+                        AsyncImage(
+                            model = referenceUri,
+                            contentDescription = "참고 사진",
+                            contentScale = ContentScale.Crop,
+                            colorFilter = if (overlayStyle == OverlayStyle.GRAYSCALE) GrayscaleFilter else null,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .alpha(overlayAlpha),
+                        )
                     }
-                },
-                modifier = Modifier.fillMaxSize(),
-            )
-
-            if (activeReference != null && overlayVisible) {
-                val outline = outlineBitmap
-                if (overlayStyle == OverlayStyle.OUTLINE && outline != null) {
-                    // 윤곽선 모드: 흰 선만 겹쳐서 실제 카메라 화면이 또렷하게 보임
-                    Image(
-                        bitmap = outline.asImageBitmap(),
-                        contentDescription = "참고 사진 윤곽선",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .alpha(overlayAlpha),
-                    )
-                } else if (overlayStyle != OverlayStyle.OUTLINE) {
-                    // 흑백: 색이 섞여 탁해지지 않게 / 원본: 사진 그대로
-                    AsyncImage(
-                        model = referenceUri,
-                        contentDescription = "참고 사진",
-                        contentScale = ContentScale.Crop,
-                        colorFilter = if (overlayStyle == OverlayStyle.GRAYSCALE) GrayscaleFilter else null,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .alpha(overlayAlpha),
-                    )
                 }
-            }
 
-            // 격자 · 인물 모서리 · 코칭 카드
-            guideOverlay(if (showGuide) analysisResult else null, showGrid, goal)
+                // 격자 · 인물 모서리 · 코칭 카드
+                guideOverlay(if (showGuide) analysisResult else null, showGrid, goal)
+            }
 
             // 상단 바: 닫기 · 구도 점수 · 격자 / 플래시
             Row(

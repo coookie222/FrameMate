@@ -31,6 +31,8 @@ internal class LearningAnalysisSession(
     private var goal = initialGoal
     private var viewport = 0 to 0
     private var topInsetPx = 0
+    // 휴대폰을 앞뒤로 숙인 각도 (카메라가 아래를 보면 +). 센서가 없으면 null
+    @Volatile private var pitchDegrees: Float? = null
     private var transform: FloatArray? = null
     private val stabilizer = CoachingStabilizer()
     private var latest = LearningFrame()
@@ -62,11 +64,12 @@ internal class LearningAnalysisSession(
     private fun accept(result: CompositionResult, completedAt: Long) {
         // No RectF fallback: it cannot distinguish raised hands from estimated headroom.
         val subject = result.subject?.takeIf { result.personDetected }?.let {
-            SubjectBox(it.left, it.top, it.right, it.bottom, it.headroom)
+            SubjectBox(it.left, it.top, it.right, it.bottom, it.headroom,
+                eyeY = it.body.eyeY, hipY = it.body.hipY, kneeY = it.body.kneeY, feetY = it.body.feetY)
         }
         val now = clock()
         val topInset = if (viewport.second > 0) topInsetPx.toFloat() / viewport.second else 0f
-        val coaching = stabilizer.update(LearningCoach.evaluate(goal, subject, topInset), now)
+        val coaching = stabilizer.update(LearningCoach.evaluate(goal, subject, topInset, pitchDegrees), now)
         val hint = if (subject == null) result.tips.firstOrNull()?.message else null
         latest = LearningFrame(subject, coaching, hint)
         lastResultAt = completedAt
@@ -101,6 +104,11 @@ internal class LearningAnalysisSession(
     /** 미리보기 위를 덮는 상단 바 높이(px). 머리 위 여백을 그 아래부터 재는 데 쓴다. */
     fun setTopInset(px: Int) = synchronized(lock) {
         if (!closed) topInsetPx = px.coerceAtLeast(0)
+    }
+
+    /** 휴대폰을 앞뒤로 숙인 각도. 전신 사진에서 위에서 내려다보고 찍는지 판단하는 데 쓴다 (#38) */
+    fun setPitch(degrees: Float?) {
+        pitchDegrees = degrees?.takeIf { it.isFinite() }
     }
 
     fun setViewport(width: Int, height: Int) = synchronized(lock) {
