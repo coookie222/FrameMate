@@ -1,6 +1,15 @@
-# FrameMate — 카메라·참고 사진·인물 구도 분석
+# FrameMate — 스마트 구도 카메라 (Android)
 
-1~2주 차 범위: CameraX 촬영, 참고 사진 불러오기, 반투명 오버레이·투명도 조절, 촬영 결과 저장·비교.
+어디에 서고, 어디를 비추고, 언제 찍을지 알려 주는 카메라 앱입니다.
+참고 사진을 겹쳐 따라 찍는 **따라 찍기**, 포토스팟의 추천 구도로 찍는 **여행지 가이드**,
+목표별 기준으로 구도를 연습하는 **사진 찍기 학습** 세 가지 모드가 있습니다.
+
+## APK 다운로드
+실행 가능한 APK는 [Releases](https://github.com/coookie222/FrameMate/releases/latest)에 있습니다.
+`app-debug.apk`를 안드로이드 폰(Android 10 이상)에 받아 설치하세요.
+(APK 크기가 100MB를 넘어 GitHub 저장소 파일 제한 때문에 Releases에 첨부했습니다.)
+
+팀: 정아람 · 이지현 · 정수영 · 김승완
 
 ## 실행 방법
 Firebase 콘솔에서 Android 앱 `com.framemate.app`을 등록한 뒤 해당 프로젝트의
