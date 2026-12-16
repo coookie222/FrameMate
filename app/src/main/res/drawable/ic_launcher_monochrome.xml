@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Themed-icon (Android 13+) version of the FrameMate "F." logo. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="1536"
+    android:viewportHeight="1536">
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M563,496H943V636H703V708H863V828H703V1040H563Z" />
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M898,965m-75,0a75,75 0,1 1,150 0a75,75 0,1 1,-150 0" />
+</vector>
