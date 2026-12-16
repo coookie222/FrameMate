@@ -159,9 +159,53 @@ class LearningCoachTest {
     }
 
     @Test
-    fun `풍경과 인물 - 작은 인물은 통과`() {
-        val result = evaluated(LearningGoal.SCENERY, SubjectBox(0.45f, 0.55f, 0.55f, 0.83f))
+    fun `풍경과 인물 - 화면 높이 30~45% 인물은 통과`() {
+        val result = evaluated(LearningGoal.SCENERY, SubjectBox(0.45f, 0.50f, 0.55f, 0.88f))
         assertTrue(result.success)
+    }
+
+    @Test
+    fun `풍경과 인물 - 인물 비율이 맞아도 수평이 기울면 수평부터 안내`() {
+        val small = SubjectBox(0.45f, 0.50f, 0.55f, 0.88f)
+        val tilted = LearningCoach.evaluate(LearningGoal.SCENERY, small, rollDegrees = 6f) as Coaching.Evaluated
+        assertFalse(tilted.success)
+        assertTrue(tilted.score <= 84)
+        assertEquals(CheckKind.LEVEL, tilted.primary?.kind)
+        assertTrue(tilted.primary!!.advice.contains("오른쪽"))
+        val left = LearningCoach.evaluate(LearningGoal.SCENERY, small, rollDegrees = -6f) as Coaching.Evaluated
+        assertTrue(left.primary!!.advice.contains("왼쪽"))
+        // 2° 이내면 통과, 인물 비율 항목은 그대로 남아 있다
+        val level = LearningCoach.evaluate(LearningGoal.SCENERY, small, rollDegrees = 1.5f) as Coaching.Evaluated
+        assertTrue(level.success)
+        assertEquals(listOf(CheckKind.SCENE_RATIO, CheckKind.LEVEL), level.checks.map { it.kind })
+    }
+
+    @Test
+    fun `풍경과 인물 - 인물이 30%보다 작으면 다가가라고 안내`() {
+        val result = evaluated(LearningGoal.SCENERY, SubjectBox(0.45f, 0.60f, 0.55f, 0.85f))
+        assertEquals(CheckKind.SCENE_RATIO, result.primary?.kind)
+        assertEquals("인물이 배경에 묻혀요", result.primary?.headline)
+    }
+
+    @Test
+    fun `풍경과 인물 - 발 아래가 길게 비면 안내, 다리가 잘리면 상관없다`() {
+        // 발이 보이고 발 아래가 17% 비어 있음
+        val floating = evaluated(LearningGoal.SCENERY, SubjectBox(0.45f, 0.45f, 0.55f, 0.83f, feetY = 0.83f))
+        assertEquals(CheckKind.GROUND, floating.primary?.kind)
+        assertFalse(floating.success)
+        // 발이 화면 아래 끝 가까이 (여백 3%)
+        val grounded = evaluated(LearningGoal.SCENERY, SubjectBox(0.45f, 0.59f, 0.55f, 0.97f, feetY = 0.97f))
+        assertTrue(grounded.success)
+        // 무릎까지만 보이고 발은 잘림 → 발밑 항목 없음
+        val cut = evaluated(LearningGoal.SCENERY, SubjectBox(0.45f, 0.61f, 0.55f, 0.99f, kneeY = 0.95f))
+        assertTrue(cut.checks.none { it.kind == CheckKind.GROUND })
+        assertTrue(cut.success)
+    }
+
+    @Test
+    fun `풍경과 인물 - 수평 센서가 없으면 인물 비율만 본다`() {
+        val result = evaluated(LearningGoal.SCENERY, SubjectBox(0.45f, 0.50f, 0.55f, 0.88f))
+        assertEquals(listOf(CheckKind.SCENE_RATIO), result.checks.map { it.kind })
     }
 
     @Test

@@ -21,6 +21,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -44,6 +45,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
@@ -63,6 +65,7 @@ import com.framemate.app.R
 import com.framemate.app.analysis.CompositionAnalyzer
 import com.framemate.app.camera.CameraScoreBadge
 import com.framemate.app.camera.CoachingCard
+import com.framemate.app.camera.ToggleChip
 import com.framemate.app.camera.rememberHeldCoaching
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
@@ -102,6 +105,14 @@ fun LearnCameraScreen(
     val lifecycleOwner = LocalLifecycleOwner.current
 
     var goal by rememberSaveable { mutableStateOf(initialGoal) }
+    // 사진 비율 3:4 ↔ 2:3 (오른쪽 위 칩). 인물 중심은 2:3, 풍경 + 인물은 3:4가 기본. 삼분할은 2:3 고정
+    var portraitWide by rememberSaveable { mutableStateOf(false) }
+    var sceneryWide by rememberSaveable { mutableStateOf(true) }
+    val wide = when (goal) {
+        LearningGoal.PORTRAIT -> portraitWide
+        LearningGoal.SCENERY -> sceneryWide
+        LearningGoal.THIRDS -> false
+    }
 
     // ── 카메라 권한 ──
     fun hasPermission() = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
@@ -158,13 +169,19 @@ fun LearnCameraScreen(
     // 상단 바(닫기·점수·플래시)가 미리보기 위를 덮는 높이. 머리 위 여백은 이 아래부터 잰다.
     val topBarHeight = 56.dp
     val topBarPx = with(LocalDensity.current) { topBarHeight.roundToPx() }
+    // 3:4처럼 사진 영역이 미리보기 칸보다 작으면 위쪽이 비어서 상단 바가 사진을 덜 가린다. 실제로 가리는 높이만 뺀다
+    var areaHeight by remember { mutableStateOf(0) }
+    val coveredPx = if (areaHeight > 0 && viewport.height > 0)
+        (topBarPx - (areaHeight - viewport.height)).coerceIn(0, topBarPx) else topBarPx
+    val coveredDp = with(LocalDensity.current) { coveredPx.toDp() }
+    LaunchedEffect(session, coveredPx) { session?.setTopInset(coveredPx) }
     DisposableEffect(lifecycleOwner, analyzer, granted, resumed) {
         if (!granted || !resumed) return@DisposableEffect onDispose { }
         val executor = Executors.newSingleThreadExecutor()
         val binding = LearningAnalysisSession(analyzer, currentGoal, ContextCompat.getMainExecutor(context)) {
             frame = it
         }
-        binding.setTopInset(topBarPx)
+        binding.setTopInset(coveredPx)
         binding.setViewport(viewport.width, viewport.height)
         session = binding
         controller.setImageAnalysisAnalyzer(executor, binding)
@@ -187,8 +204,8 @@ fun LearnCameraScreen(
             executor.shutdown()
         }
     }
-    // 전신 사진에서 휴대폰을 아래로 숙여 찍는지 보기 위한 앞뒤 기울기 (#38)
-    DeviceRollEffect(onRoll = {}, onPitch = { session?.setPitch(it) })
+    // 전신 사진에서 휴대폰을 아래로 숙여 찍는지 보기 위한 앞뒤 기울기 (#38), 풍경 + 인물의 좌우 수평
+    DeviceRollEffect(onRoll = { session?.setRoll(it) }, onPitch = { session?.setPitch(it) })
     LaunchedEffect(session) {
         while (isActive && session != null) {
             delay(250)
@@ -211,22 +228,43 @@ fun LearnCameraScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
+                .onSizeChanged { areaHeight = it.height }
                 .background(Brush.verticalGradient(listOf(Color(0xFF4A5862), Color(0xFF737A70), Color(0xFF4F4A3E)))),
         ) {
             if (granted) {
-                AndroidView(
-                    factory = { ctx ->
-                        PreviewView(ctx).apply {
-                            scaleType = PreviewView.ScaleType.FILL_CENTER
-                            this.controller = controller
-                        }
-                    },
-                    modifier = Modifier.fillMaxSize().onSizeChanged {
-                        viewport = it
-                        session?.setViewport(it.width, it.height)
-                    },
-                )
-                LearnOverlay(goal, coaching, subject, showGrid, measureTop = topBarHeight)
+                // 3:4를 고르면 그 비율로, 2:3이면 지금처럼 남는 공간 전부(약 2:3)로 찍는다. 남는 위쪽은 상단 바 자리
+                val frameAspect = if (wide) WIDE_PHOTO_ASPECT else null
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .then(frameAspect?.let { Modifier.aspectRatio(it) } ?: Modifier.fillMaxSize())
+                        .clipToBounds(),
+                ) {
+                    AndroidView(
+                        factory = { ctx ->
+                            PreviewView(ctx).apply {
+                                // 사진 영역 밖으로 비치지 않게 TextureView 방식 (따라 찍기 카메라와 같음, #49)
+                                implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+                                scaleType = PreviewView.ScaleType.FILL_CENTER
+                                this.controller = controller
+                            }
+                        },
+                        modifier = Modifier.fillMaxSize().onSizeChanged {
+                            viewport = it
+                            session?.setViewport(it.width, it.height)
+                        },
+                    )
+                    LearnOverlay(goal, coaching, subject, showGrid, measureTop = coveredDp)
+                }
+            }
+
+            // 사진 비율 바꾸기 (누를 때마다 3:4 ↔ 2:3). 인물 중심·풍경 + 인물에서만
+            if (granted && goal != LearningGoal.THIRDS) {
+                Box(Modifier.align(Alignment.TopEnd).padding(top = 60.dp, end = 12.dp)) {
+                    ToggleChip(if (wide) "3:4" else "2:3", on = true) {
+                        if (goal == LearningGoal.PORTRAIT) portraitWide = !portraitWide else sceneryWide = !sceneryWide
+                    }
+                }
             }
 
             // 상단 바: 닫기 · 구도 점수 · 플래시(또는 격자)
@@ -413,5 +451,8 @@ private fun capturePhoto(
         },
     )
 }
+
+/** 학습 카메라에서 칩으로 고르는 넓은 사진 비율 (세로 3:4, 너비/높이) */
+const val WIDE_PHOTO_ASPECT = 3f / 4f
 
 const val LEARNING_PHOTO_DIR = "learning"
